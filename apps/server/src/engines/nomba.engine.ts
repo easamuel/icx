@@ -498,7 +498,12 @@ export async function provisionPhotographerVirtualAccount(params: {
 
   const { accessToken, accountId, baseUrl } = await getNombaAccessToken(mode);
   const accountRef = `ICX-PH-${mode.toUpperCase()}-${profile.id.slice(0, 8)}-${Date.now().toString(36).toUpperCase()}`;
-  const cleanName = `ICX / ${profile.full_name}`.slice(0, 80);
+  // Nomba automatically prepends the merchant prefix ("ICX/") to virtual account names.
+  // Send only the photographer's clean legal/studio name so it never duplicates as "ICX/ICX / ...".
+  const cleanName = profile.full_name
+    .replace(/^icx\s*\/\s*/i, '')
+    .trim()
+    .slice(0, 80);
 
   const requestBody: Record<string, unknown> = {
     accountRef,
@@ -668,8 +673,14 @@ export async function lookupNombaBankAccount(params: {
   });
 
   const payload = (await response.json().catch(() => ({}))) as Record<string, any>;
-  if (!response.ok) {
-    throw new Error(payload?.description || payload?.message || 'Unable to verify bank account number.');
+  if (!response.ok || (payload?.code && String(payload.code) !== '00')) {
+    const providerMsg =
+      payload?.description || payload?.message || 'Unable to verify bank account number.';
+    const sandboxHint =
+      mode === 'test'
+        ? ' (Note: Nomba Sandbox only verifies Nomba sandbox test accounts; real NIBSS bank accounts verify in Live Mode.)'
+        : '';
+    throw new Error(`${providerMsg}${sandboxHint}`);
   }
 
   const accountName = String(
