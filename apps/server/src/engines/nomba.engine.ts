@@ -697,11 +697,123 @@ export async function lookupNombaBankAccount(params: {
   };
 }
 
+export function hashWithdrawalPin(pin: string): string {
+  const salt = crypto.randomBytes(16).toString('hex');
+  const derived = crypto.scryptSync(pin, salt, 32).toString('hex');
+  return `scrypt:${salt}:${derived}`;
+}
+
+export function verifyWithdrawalPin(pin: string, storedHash: string | null | undefined): boolean {
+  if (!storedHash) return false;
+  const parts = storedHash.split(':');
+  if (parts.length !== 3 || parts[0] !== 'scrypt') return false;
+  const salt = parts[1]!;
+  const expectedHex = parts[2]!;
+  const actualBuf = crypto.scryptSync(pin, salt, 32);
+  const expectedBuf = Buffer.from(expectedHex, 'hex');
+  if (actualBuf.length !== expectedBuf.length) return false;
+  return crypto.timingSafeEqual(actualBuf, expectedBuf);
+}
+
+export async function setPhotographerWithdrawalLock(params: {
+  photographerId: string;
+  actorId: string;
+  locked: boolean;
+  reason?: string;
+  modeOverride?: NombaMode;
+}): Promise<Record<string, any>> {
+  const cfg = await getRawNombaConfig();
+  const mode = params.modeOverride || cfg.activeMode;
+
+  const profRes = await query<{ id: string; user_id: string }>(
+    'SELECT id, user_id FROM photographer_profiles WHERE id = $1::uuid LIMIT 1',
+    [params.photographerId]
+  );
+  const profile = profRes.rows[0];
+  if (!profile) {
+    throw new Error('Photographer profile not found.');
+  }
+
+  await ensurePhotographerWallet(profile.id, profile.user_id, mode);
+  const cleanReason =
+    params.locked && params.reason && params.reason.trim().length > 0
+      ? params.reason.trim().slice(0, 240)
+      : params.locked
+        ? 'Withdrawals temporarily locked by ICX Studios Administration.'
+        : null;
+
+  const updRes = await query(
+    `UPDATE photographer_wallets
+     SET withdrawals_locked = $1,
+         withdrawal_lock_reason = $2,
+         updated_at = NOW()
+     WHERE photographer_id = $3::uuid AND mode = $4
+     RETURNING id, photographer_id, mode, withdrawals_locked, withdrawal_lock_reason, updated_at`,
+    [params.locked, cleanReason, profile.id, mode]
+  );
+
+  await recordAuditEvent({
+    actorId: params.actorId,
+    action: params.locked ? 'ADMIN_LOCKED_PHOTOGRAPHER_PAYOUTS' : 'ADMIN_UNLOCKED_PHOTOGRAPHER_PAYOUTS',
+    targetEntity: 'photographer_wallets',
+    targetId: updRes.rows[0]?.id,
+    details: { mode, photographerId: profile.id, locked: params.locked, reason: cleanReason },
+  });
+
+  return updRes.rows[0]!;
+}
+
+export async function setPhotographerWithdrawalPin(params: {
+  photographerId: string;
+  userId: string;
+  pin: string;
+  currentPin?: string;
+}): Promise<{ hasWithdrawalPin: boolean }> {
+  if (!/^\d{4,6}$/.test(params.pin)) {
+    throw new Error('Withdrawal PIN must be 4 to 6 digits.');
+  }
+
+  const cfg = await getRawNombaConfig();
+  const mode = cfg.activeMode;
+  await ensurePhotographerWallet(params.photographerId, params.userId, mode);
+
+  const curRes = await query<{ id: string; withdrawal_pin_hash: string | null }>(
+    `SELECT id, withdrawal_pin_hash FROM photographer_wallets
+     WHERE photographer_id = $1::uuid AND mode = $2 LIMIT 1`,
+    [params.photographerId, mode]
+  );
+  const existing = curRes.rows[0]!;
+  if (existing.withdrawal_pin_hash) {
+    if (!params.currentPin || !verifyWithdrawalPin(params.currentPin, existing.withdrawal_pin_hash)) {
+      throw new Error('Current Withdrawal PIN is incorrect.');
+    }
+  }
+
+  const nextHash = hashWithdrawalPin(params.pin);
+  await query(
+    `UPDATE photographer_wallets
+     SET withdrawal_pin_hash = $1, updated_at = NOW()
+     WHERE photographer_id = $2::uuid`,
+    [nextHash, params.photographerId]
+  );
+
+  await recordAuditEvent({
+    actorId: params.userId,
+    action: 'PHOTOGRAPHER_WITHDRAWAL_PIN_UPDATED',
+    targetEntity: 'photographer_wallets',
+    targetId: existing.id,
+    details: { photographerId: params.photographerId },
+  });
+
+  return { hasWithdrawalPin: true };
+}
+
 export async function initiatePhotographerPayout(params: {
   photographerId: string;
   userId: string;
   amountKobo: bigint;
   narration?: string;
+  withdrawalPin?: string;
 }): Promise<Record<string, any>> {
   if (params.amountKobo < 100_00n) {
     throw new Error('Minimum withdrawal amount is ₦100.00.');
@@ -711,7 +823,7 @@ export async function initiatePhotographerPayout(params: {
   const mode = cfg.activeMode;
   const reference = `ICX-WDR-${mode.toUpperCase()}-${Date.now().toString(36).toUpperCase()}-${crypto.randomBytes(3).toString('hex').toUpperCase()}`;
 
-  // Step 1: Atomically lock wallet, verify sufficient balance, debit balance, and insert pending tx
+  // Step 1: Atomically lock wallet, verify lock/PIN/balance, debit balance, and insert pending tx
   const prepared = await withTransaction(async (client) => {
     await ensurePhotographerWallet(params.photographerId, params.userId, mode, client);
 
@@ -722,9 +834,13 @@ export async function initiatePhotographerPayout(params: {
       payout_bank_name: string | null;
       payout_account_number: string | null;
       payout_account_name: string | null;
+      withdrawals_locked: boolean;
+      withdrawal_lock_reason: string | null;
+      withdrawal_pin_hash: string | null;
     }>(
       `SELECT id, available_balance_kobo, payout_bank_code, payout_bank_name,
-              payout_account_number, payout_account_name
+              payout_account_number, payout_account_name,
+              withdrawals_locked, withdrawal_lock_reason, withdrawal_pin_hash
        FROM photographer_wallets
        WHERE photographer_id = $1::uuid AND mode = $2
        FOR UPDATE`,
@@ -732,6 +848,19 @@ export async function initiatePhotographerPayout(params: {
     );
 
     const wallet = walletRes.rows[0]!;
+    if (wallet.withdrawals_locked) {
+      throw new Error(
+        wallet.withdrawal_lock_reason ||
+          'Withdrawals are currently locked by ICX Studios Administration. Please contact support@icxora.com.'
+      );
+    }
+
+    if (wallet.withdrawal_pin_hash) {
+      if (!params.withdrawalPin || !verifyWithdrawalPin(params.withdrawalPin, wallet.withdrawal_pin_hash)) {
+        throw new Error('Invalid or missing Withdrawal PIN. Please enter your 4–6 digit security PIN.');
+      }
+    }
+
     if (!wallet.payout_bank_code || !wallet.payout_account_number || !wallet.payout_account_name) {
       throw new Error('Please save and verify your payout bank account before withdrawing.');
     }

@@ -11,6 +11,8 @@ import {
   lookupNombaBankAccount,
   processNombaWebhookEvent,
   provisionPhotographerVirtualAccount,
+  setPhotographerWithdrawalLock,
+  setPhotographerWithdrawalPin,
   simulateTestDvaInflow,
   testNombaConnection,
   updateNombaGatewayConfig,
@@ -158,6 +160,7 @@ nombaRouter.get(
       ]);
 
       const activeCreds = mode === 'live' ? cfg.live : cfg.test;
+      const { withdrawal_pin_hash, ...safeWallet } = wallet as Record<string, any>;
       res.status(200).json({
         mode,
         gatewayConfigured: Boolean(
@@ -165,7 +168,10 @@ nombaRouter.get(
         ),
         approvalStatus: profile.approval_status,
         virtualAccount: dvaRes.rows[0] || null,
-        wallet,
+        wallet: {
+          ...safeWallet,
+          has_withdrawal_pin: Boolean(withdrawal_pin_hash),
+        },
         transactions: txRes.rows,
       });
     } catch (error) {
@@ -303,6 +309,44 @@ nombaRouter.put(
   }
 );
 
+nombaRouter.put(
+  '/photographer/withdrawal-pin',
+  requireAuth,
+  requireRole('photographer'),
+  rateLimiter({ scope: 'nomba_pin_update', windowSeconds: 60, maxRequests: 10 }),
+  async (req: Request, res: Response): Promise<void> => {
+    try {
+      const userId = req.user!.sub;
+      const pin = String(req.body?.pin || '').trim();
+      const currentPin =
+        typeof req.body?.current_pin === 'string' ? req.body.current_pin.trim() : undefined;
+
+      const profileRes = await query<{ id: string }>(
+        'SELECT id FROM photographer_profiles WHERE user_id = $1::uuid LIMIT 1',
+        [userId]
+      );
+      const profile = profileRes.rows[0];
+      if (!profile) {
+        res.status(404).json({ error: 'PHOTOGRAPHER_PROFILE_NOT_FOUND' });
+        return;
+      }
+
+      const result = await setPhotographerWithdrawalPin({
+        photographerId: profile.id,
+        userId,
+        pin,
+        currentPin,
+      });
+      res.status(200).json(result);
+    } catch (error) {
+      res.status(400).json({
+        error: 'WITHDRAWAL_PIN_UPDATE_FAILED',
+        message: error instanceof Error ? error.message : 'Unable to update withdrawal PIN.',
+      });
+    }
+  }
+);
+
 nombaRouter.post(
   '/photographer/withdraw',
   requireAuth,
@@ -314,6 +358,8 @@ nombaRouter.post(
       const amountNaira = Number(req.body?.amount_naira);
       const narration =
         typeof req.body?.narration === 'string' ? req.body.narration.trim().slice(0, 120) : undefined;
+      const withdrawalPin =
+        typeof req.body?.withdrawal_pin === 'string' ? req.body.withdrawal_pin.trim() : undefined;
 
       if (!Number.isFinite(amountNaira) || amountNaira < 100) {
         res.status(400).json({
@@ -341,6 +387,7 @@ nombaRouter.post(
         userId,
         amountKobo: BigInt(Math.round(amountNaira * 100)),
         narration,
+        withdrawalPin,
       });
 
       res.status(200).json({ transaction: tx });
@@ -511,7 +558,10 @@ nombaRouter.get(
            COALESCE(w.total_withdrawn_kobo, 0)::text AS total_withdrawn_kobo,
            w.payout_bank_name,
            w.payout_account_number,
-           w.payout_account_name
+           w.payout_account_name,
+           COALESCE(w.withdrawals_locked, false) AS withdrawals_locked,
+           w.withdrawal_lock_reason,
+           (w.withdrawal_pin_hash IS NOT NULL) AS has_withdrawal_pin
          FROM photographer_profiles pp
          JOIN users u ON u.id = pp.user_id
          LEFT JOIN photographer_virtual_accounts dva
@@ -529,6 +579,36 @@ nombaRouter.get(
       res.status(500).json({
         error: 'NOMBA_ACCOUNTS_FETCH_FAILED',
         message: error instanceof Error ? error.message : 'Unable to load photographer DVA accounts.',
+      });
+    }
+  }
+);
+
+nombaRouter.patch(
+  '/admin/accounts/:photographerId/lock',
+  requireAuth,
+  requireRole('admin'),
+  async (req: Request, res: Response): Promise<void> => {
+    const photographerId = String(req.params.photographerId || '');
+    if (!UUID_REGEX.test(photographerId)) {
+      res.status(400).json({ error: 'INVALID_PHOTOGRAPHER_ID', message: 'Invalid photographer UUID.' });
+      return;
+    }
+
+    try {
+      const locked = Boolean(req.body?.locked);
+      const reason = typeof req.body?.reason === 'string' ? req.body.reason : undefined;
+      const wallet = await setPhotographerWithdrawalLock({
+        photographerId,
+        actorId: req.user!.sub,
+        locked,
+        reason,
+      });
+      res.status(200).json({ wallet });
+    } catch (error) {
+      res.status(400).json({
+        error: 'WITHDRAWAL_LOCK_UPDATE_FAILED',
+        message: error instanceof Error ? error.message : 'Unable to update withdrawal lock.',
       });
     }
   }

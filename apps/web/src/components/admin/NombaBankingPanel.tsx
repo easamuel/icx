@@ -15,6 +15,8 @@ import {
   Search,
   Wallet,
   Zap,
+  Lock,
+  Unlock,
 } from 'lucide-react';
 import { formatNaira } from '@icx/ui-core';
 import { apiFetch, getStoredAccessToken } from '@/lib/api';
@@ -67,6 +69,7 @@ export function NombaBankingPanel() {
   const [testingMode, setTestingMode] = useState<'test' | 'live' | null>(null);
   const [provisioningId, setProvisioningId] = useState<string | null>(null);
   const [simulatingId, setSimulatingId] = useState<string | null>(null);
+  const [lockingId, setLockingId] = useState<string | null>(null);
   const [bvnMap, setBvnMap] = useState<Record<string, string>>({});
 
   // Transaction Filters
@@ -269,6 +272,36 @@ export function NombaBankingPanel() {
       });
     } finally {
       setSimulatingId(null);
+    }
+  }
+
+  async function handleToggleWithdrawalLock(photographerId: string, currentlyLocked: boolean) {
+    setLockingId(photographerId);
+    setBanner(null);
+    try {
+      await apiFetch(`/nomba/admin/accounts/${photographerId}/lock`, {
+        method: 'PATCH',
+        body: JSON.stringify({
+          locked: !currentlyLocked,
+          reason: !currentlyLocked
+            ? 'Withdrawals locked by ICX Studios Administration.'
+            : undefined,
+        }),
+      });
+      setBanner({
+        type: 'ok',
+        text: !currentlyLocked
+          ? 'Locked photographer withdrawals immediately.'
+          : 'Unlocked photographer withdrawals.',
+      });
+      await loadAll();
+    } catch (err) {
+      setBanner({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to update withdrawal lock.',
+      });
+    } finally {
+      setLockingId(null);
     }
   }
 
@@ -804,32 +837,62 @@ export function NombaBankingPanel() {
                       )}
                     </td>
                     <td className="py-3.5 text-right">
-                      {!acc.account_number ? (
+                      <div className="inline-flex flex-wrap items-center justify-end gap-1.5">
+                        {!acc.account_number ? (
+                          <button
+                            type="button"
+                            disabled={provisioningId === acc.photographer_id}
+                            onClick={() => void handleProvisionDva(acc.photographer_id)}
+                            className="rounded-xl bg-zinc-950 px-3 py-2 text-[11px] font-black text-white hover:bg-zinc-800 disabled:opacity-50"
+                          >
+                            {provisioningId === acc.photographer_id ? 'Creating...' : 'Provision DVA'}
+                          </button>
+                        ) : config?.activeMode === 'test' ? (
+                          <button
+                            type="button"
+                            disabled={simulatingId === acc.virtual_account_id}
+                            onClick={() => void handleSimulateTestInflow(acc.virtual_account_id)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-black text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                          >
+                            <Zap className="h-3 w-3" />
+                            {simulatingId === acc.virtual_account_id
+                              ? 'Crediting...'
+                              : 'Test +₦25k'}
+                          </button>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-black text-emerald-800">
+                            Active Live DVA
+                          </span>
+                        )}
+
                         <button
                           type="button"
-                          disabled={provisioningId === acc.photographer_id}
-                          onClick={() => void handleProvisionDva(acc.photographer_id)}
-                          className="rounded-xl bg-zinc-950 px-3 py-2 text-[11px] font-black text-white hover:bg-zinc-800 disabled:opacity-50"
+                          disabled={lockingId === acc.photographer_id}
+                          onClick={() =>
+                            void handleToggleWithdrawalLock(
+                              acc.photographer_id,
+                              Boolean(acc.withdrawals_locked)
+                            )
+                          }
+                          className={`inline-flex items-center gap-1 rounded-xl border px-3 py-2 text-[11px] font-black disabled:opacity-50 ${
+                            acc.withdrawals_locked
+                              ? 'border-rose-300 bg-rose-50 text-rose-800 hover:bg-rose-100'
+                              : 'border-zinc-200 bg-white text-zinc-700 hover:bg-zinc-100'
+                          }`}
                         >
-                          {provisioningId === acc.photographer_id ? 'Creating...' : 'Provision DVA'}
+                          {acc.withdrawals_locked ? (
+                            <>
+                              <Unlock className="h-3 w-3" />
+                              Unlock Payouts
+                            </>
+                          ) : (
+                            <>
+                              <Lock className="h-3 w-3" />
+                              Lock Payouts
+                            </>
+                          )}
                         </button>
-                      ) : config?.activeMode === 'test' ? (
-                        <button
-                          type="button"
-                          disabled={simulatingId === acc.virtual_account_id}
-                          onClick={() => void handleSimulateTestInflow(acc.virtual_account_id)}
-                          className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2 text-[11px] font-black text-amber-900 hover:bg-amber-100 disabled:opacity-50"
-                        >
-                          <Zap className="h-3 w-3" />
-                          {simulatingId === acc.virtual_account_id
-                            ? 'Crediting...'
-                            : 'Test +₦25k'}
-                        </button>
-                      ) : (
-                        <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-1 text-[10px] font-black text-emerald-800">
-                          Active Live DVA
-                        </span>
-                      )}
+                      </div>
                     </td>
                   </tr>
                 ))

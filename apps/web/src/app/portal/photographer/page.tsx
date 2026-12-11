@@ -538,6 +538,9 @@ export default function PhotographerPortalPage() {
               </div>
             </div>
 
+            {/* NOMBA BANK DVA & PAYOUT WALLET (Prominent right below KPIs) */}
+            <PhotographerBankingCard />
+
             <div className="grid grid-cols-1 gap-8 lg:grid-cols-3">
               {/* Left 2 Columns: Booking Requests & Shoot Deliveries */}
               <div className="lg:col-span-2 rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">
@@ -1079,9 +1082,6 @@ export default function PhotographerPortalPage() {
                 Save Profile &amp; Packages
               </button>
             </form>
-
-            {/* NOMBA BANK DVA & PAYOUT WALLET */}
-            <PhotographerBankingCard />
           </>
         )}
       </main>

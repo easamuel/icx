@@ -10,6 +10,8 @@ import {
   ArrowDownLeft,
   ArrowUpRight,
   RefreshCw,
+  Lock,
+  ShieldCheck,
 } from 'lucide-react';
 import { formatNaira } from '@icx/ui-core';
 import { apiFetch } from '@/lib/api';
@@ -35,6 +37,9 @@ interface PhotographerNombaAccountResponse {
     payout_bank_name: string | null;
     payout_account_number: string | null;
     payout_account_name: string | null;
+    withdrawals_locked?: boolean;
+    withdrawal_lock_reason?: string | null;
+    has_withdrawal_pin?: boolean;
   };
   transactions: Array<{
     id: string;
@@ -62,6 +67,9 @@ export function PhotographerBankingCard() {
   const [accountNumber, setAccountNumber] = useState('');
   const [resolvedName, setResolvedName] = useState('');
   const [withdrawAmountNgn, setWithdrawAmountNgn] = useState('');
+  const [withdrawPin, setWithdrawPin] = useState('');
+  const [newPin, setNewPin] = useState('');
+  const [currentPin, setCurrentPin] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -154,6 +162,32 @@ export function PhotographerBankingCard() {
     }
   }
 
+  async function handleSaveWithdrawalPin(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      await apiFetch('/nomba/photographer/withdrawal-pin', {
+        method: 'PUT',
+        body: JSON.stringify({
+          pin: newPin.trim(),
+          current_pin: currentPin.trim() || undefined,
+        }),
+      });
+      setNewPin('');
+      setCurrentPin('');
+      setMsg({ type: 'ok', text: 'Withdrawal PIN saved! All payouts now require your security PIN.' });
+      await load();
+    } catch (err) {
+      setMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to save Withdrawal PIN.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
   async function handleWithdraw(e: React.FormEvent) {
     e.preventDefault();
     setBusy(true);
@@ -164,9 +198,11 @@ export function PhotographerBankingCard() {
         body: JSON.stringify({
           amount_naira: Number(withdrawAmountNgn),
           narration: 'ICX Studios Photographer Payout',
+          withdrawal_pin: withdrawPin.trim() || undefined,
         }),
       });
       setWithdrawAmountNgn('');
+      setWithdrawPin('');
       setMsg({ type: 'ok', text: 'Withdrawal initiated via Nomba Bank.' });
       await load();
     } catch (err) {
@@ -218,6 +254,19 @@ export function PhotographerBankingCard() {
             <AlertCircle className="h-4 w-4 shrink-0" />
           )}
           <span>{msg.text}</span>
+        </div>
+      )}
+
+      {data?.wallet?.withdrawals_locked && (
+        <div className="flex items-start gap-2.5 rounded-2xl border border-rose-200 bg-rose-50 p-4 text-xs font-bold text-rose-900">
+          <Lock className="mt-0.5 h-4 w-4 shrink-0 text-rose-700" />
+          <div>
+            <p className="font-black">Withdrawals Temporarily Locked by Studio Administration</p>
+            <p className="mt-0.5 font-medium text-rose-800">
+              {data.wallet.withdrawal_lock_reason ||
+                'Your payout wallet is currently locked. Contact support@icxora.com for assistance.'}
+            </p>
+          </div>
         </div>
       )}
 
@@ -306,27 +355,99 @@ export function PhotographerBankingCard() {
           </div>
 
           {/* Quick Withdrawal Form */}
-          <form onSubmit={(e) => void handleWithdraw(e)} className="mt-4 flex gap-2">
+          <form onSubmit={(e) => void handleWithdraw(e)} className="mt-4 flex flex-wrap gap-2">
             <input
               type="number"
               min={100}
               step="100"
               required
+              disabled={Boolean(data?.wallet?.withdrawals_locked)}
               value={withdrawAmountNgn}
               onChange={(e) => setWithdrawAmountNgn(e.target.value)}
               placeholder="Amount (NGN)"
-              className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-bold text-zinc-950"
+              className="flex-1 min-w-[120px] rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-bold text-zinc-950 disabled:opacity-50"
             />
+            {data?.wallet?.has_withdrawal_pin && (
+              <input
+                type="password"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={withdrawPin}
+                onChange={(e) => setWithdrawPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                placeholder="PIN"
+                className="w-24 rounded-xl border border-zinc-300 bg-white px-3 py-2 font-mono text-xs font-bold text-zinc-950"
+              />
+            )}
             <button
               type="submit"
-              disabled={busy || !data?.wallet?.payout_account_number}
+              disabled={
+                busy ||
+                Boolean(data?.wallet?.withdrawals_locked) ||
+                !data?.wallet?.payout_account_number
+              }
               className="rounded-xl bg-zinc-950 px-4 py-2 text-xs font-black text-white hover:bg-zinc-800 disabled:opacity-40"
             >
-              Withdraw
+              {data?.wallet?.withdrawals_locked ? 'Locked' : 'Withdraw'}
             </button>
           </form>
         </div>
       </div>
+
+      {/* Withdrawal Security PIN Lock */}
+      <form
+        onSubmit={(e) => void handleSaveWithdrawalPin(e)}
+        className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-5 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <p className="flex items-center gap-1.5 text-xs font-black text-zinc-950">
+            <ShieldCheck className="h-4 w-4 text-emerald-700" />
+            Payout Security PIN Lock
+          </p>
+          <span
+            className={`rounded-full px-2.5 py-0.5 text-[10px] font-black uppercase ${
+              data?.wallet?.has_withdrawal_pin
+                ? 'bg-emerald-100 text-emerald-800'
+                : 'bg-amber-100 text-amber-800'
+            }`}
+          >
+            {data?.wallet?.has_withdrawal_pin ? 'PIN Protected' : 'Not Set Yet'}
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          {data?.wallet?.has_withdrawal_pin && (
+            <input
+              type="password"
+              inputMode="numeric"
+              maxLength={6}
+              required
+              value={currentPin}
+              onChange={(e) => setCurrentPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+              placeholder="Current PIN"
+              className="rounded-xl border border-zinc-300 bg-white px-3 py-2.5 font-mono text-xs text-zinc-900"
+            />
+          )}
+          <input
+            type="password"
+            inputMode="numeric"
+            maxLength={6}
+            required
+            value={newPin}
+            onChange={(e) => setNewPin(e.target.value.replace(/\D/g, '').slice(0, 6))}
+            placeholder={
+              data?.wallet?.has_withdrawal_pin ? 'New 4–6 Digit PIN' : 'Create 4–6 Digit Withdrawal PIN'
+            }
+            className="rounded-xl border border-zinc-300 bg-white px-3 py-2.5 font-mono text-xs text-zinc-900"
+          />
+          <button
+            type="submit"
+            disabled={busy}
+            className="rounded-xl bg-zinc-950 px-4 py-2.5 text-xs font-black text-white hover:bg-zinc-800 disabled:opacity-40"
+          >
+            {data?.wallet?.has_withdrawal_pin ? 'Update PIN' : 'Enable PIN Lock'}
+          </button>
+        </div>
+      </form>
 
       {/* Payout Bank Setup */}
       <form
