@@ -27,9 +27,11 @@ import {
   Eye,
   LogIn,
   X,
+  Building2,
 } from 'lucide-react';
 import { formatNaira } from '@icx/ui-core';
 import { IcxLogo } from '@/components/brand/IcxLogo';
+import { NombaBankingPanel } from '@/components/admin/NombaBankingPanel';
 import { TusFileUploader } from '@/components/upload/TusFileUploader';
 import { apiFetch, clearStoredSession, setStoredSession, getStoredAccessToken } from '@/lib/api';
 
@@ -89,6 +91,7 @@ type AdminTab =
   | 'jobs'
   | 'photographers'
   | 'equipment'
+  | 'banking'
   | 'config';
 
 export default function AdminExecutiveDashboardPage() {
@@ -697,6 +700,7 @@ export default function AdminExecutiveDashboardPage() {
               { id: 'jobs', label: 'Retouching', count: jobs.length, icon: Sliders },
               { id: 'photographers', label: 'Photographers', count: photographers.length, icon: Camera },
               { id: 'equipment', label: 'Cinema Fleet', count: equipment.length, icon: Package },
+              { id: 'banking', label: 'Nomba DVA & Banking', icon: Building2 },
               { id: 'config', label: 'Settings', icon: Shield },
             ].map((tab) => {
               const Icon = tab.icon;
@@ -1956,6 +1960,9 @@ export default function AdminExecutiveDashboardPage() {
             </div>
           </div>
         )}
+
+        {/* TAB 6B: NOMBA BANK DVA, KEYS & TRANSACTIONS */}
+        {activeTab === 'banking' && <NombaBankingPanel />}
 
         {/* TAB 7: PRICING, WATERMARK ARTWORK & STAFF INVITATION */}
         {activeTab === 'config' && (

@@ -20,6 +20,7 @@ import {
 import { formatNaira } from '@icx/ui-core';
 import { AppNavbar } from '@/components/layout/AppNavbar';
 import { AppFooter } from '@/components/layout/AppFooter';
+import { PhotographerBankingCard } from '@/components/photographer/PhotographerBankingCard';
 import { TusFileUploader } from '@/components/upload/TusFileUploader';
 import { apiFetch } from '@/lib/api';
 
@@ -1078,6 +1079,9 @@ export default function PhotographerPortalPage() {
                 Save Profile &amp; Packages
               </button>
             </form>
+
+            {/* NOMBA BANK DVA & PAYOUT WALLET */}
+            <PhotographerBankingCard />
           </>
         )}
       </main>

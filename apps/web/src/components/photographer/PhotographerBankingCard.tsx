@@ -1,0 +1,422 @@
+'use client';
+
+import React, { useCallback, useEffect, useState } from 'react';
+import {
+  Building2,
+  Copy,
+  CheckCircle2,
+  AlertCircle,
+  Wallet,
+  ArrowDownLeft,
+  ArrowUpRight,
+  RefreshCw,
+} from 'lucide-react';
+import { formatNaira } from '@icx/ui-core';
+import { apiFetch } from '@/lib/api';
+
+interface PhotographerNombaAccountResponse {
+  mode: 'test' | 'live';
+  gatewayConfigured: boolean;
+  approvalStatus: string;
+  virtualAccount: {
+    id: string;
+    account_number: string;
+    account_name: string;
+    bank_name: string;
+    account_ref: string;
+    status: string;
+  } | null;
+  wallet: {
+    available_balance_kobo: string;
+    pending_balance_kobo: string;
+    total_credited_kobo: string;
+    total_withdrawn_kobo: string;
+    payout_bank_code: string | null;
+    payout_bank_name: string | null;
+    payout_account_number: string | null;
+    payout_account_name: string | null;
+  };
+  transactions: Array<{
+    id: string;
+    direction: 'credit' | 'debit';
+    category: string;
+    status: string;
+    amount_kobo: string;
+    reference: string;
+    narration: string | null;
+    sender_name: string | null;
+    recipient_name: string | null;
+    created_at: string;
+  }>;
+}
+
+export function PhotographerBankingCard() {
+  const [data, setData] = useState<PhotographerNombaAccountResponse | null>(null);
+  const [banks, setBanks] = useState<Array<{ code: string; name: string }>>([]);
+  const [loading, setLoading] = useState(true);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
+
+  const [bvn, setBvn] = useState('');
+  const [bankCode, setBankCode] = useState('');
+  const [accountNumber, setAccountNumber] = useState('');
+  const [resolvedName, setResolvedName] = useState('');
+  const [withdrawAmountNgn, setWithdrawAmountNgn] = useState('');
+
+  const load = useCallback(async () => {
+    setLoading(true);
+    try {
+      const res = await apiFetch<PhotographerNombaAccountResponse>('/nomba/photographer/account');
+      setData(res);
+      if (res.wallet?.payout_bank_code) setBankCode(res.wallet.payout_bank_code);
+      if (res.wallet?.payout_account_number) setAccountNumber(res.wallet.payout_account_number);
+      if (res.wallet?.payout_account_name) setResolvedName(res.wallet.payout_account_name);
+
+      if (res.gatewayConfigured) {
+        apiFetch<{ banks: Array<{ code: string; name: string }> }>('/nomba/banks')
+          .then((b) => setBanks(b.banks || []))
+          .catch(() => undefined);
+      }
+    } catch (err) {
+      setMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to load Nomba banking account.',
+      });
+    } finally {
+      setLoading(false);
+    }
+  }, []);
+
+  useEffect(() => {
+    void load();
+  }, [load]);
+
+  async function handleProvisionDva(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      const res = await apiFetch<{ virtualAccount: { account_number: string; bank_name: string } }>(
+        '/nomba/photographer/account/provision',
+        {
+          method: 'POST',
+          body: JSON.stringify({ bvn: bvn.trim() || undefined }),
+        }
+      );
+      setMsg({
+        type: 'ok',
+        text: `Dedicated Virtual Account ready: ${res.virtualAccount.account_number} (${res.virtualAccount.bank_name}).`,
+      });
+      await load();
+    } catch (err) {
+      setMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to create virtual account.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleVerifyAndSaveBank(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      const selectedBank = banks.find((b) => b.code === bankCode);
+      const lookup = await apiFetch<{ accountName: string }>('/nomba/banks/lookup', {
+        method: 'POST',
+        body: JSON.stringify({ account_number: accountNumber.trim(), bank_code: bankCode }),
+      });
+      setResolvedName(lookup.accountName);
+
+      await apiFetch('/nomba/photographer/payout-bank', {
+        method: 'PUT',
+        body: JSON.stringify({
+          bank_code: bankCode,
+          bank_name: selectedBank?.name || bankCode,
+          account_number: accountNumber.trim(),
+          account_name: lookup.accountName,
+        }),
+      });
+      setMsg({
+        type: 'ok',
+        text: `Verified and saved payout bank account: ${lookup.accountName}.`,
+      });
+      await load();
+    } catch (err) {
+      setMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Unable to verify payout bank account.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleWithdraw(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true);
+    setMsg(null);
+    try {
+      await apiFetch('/nomba/photographer/withdraw', {
+        method: 'POST',
+        body: JSON.stringify({
+          amount_naira: Number(withdrawAmountNgn),
+          narration: 'ICX Studios Photographer Payout',
+        }),
+      });
+      setWithdrawAmountNgn('');
+      setMsg({ type: 'ok', text: 'Withdrawal initiated via Nomba Bank.' });
+      await load();
+    } catch (err) {
+      setMsg({
+        type: 'err',
+        text: err instanceof Error ? err.message : 'Withdrawal failed.',
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  return (
+    <section className="rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-sm space-y-6">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <div className="inline-flex items-center gap-1.5 rounded-full bg-zinc-950 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[#E6D8C3]">
+            <Building2 className="h-3 w-3" />
+            Nomba Bank DVA • {data?.mode?.toUpperCase() || 'TEST'} MODE
+          </div>
+          <h2 className="mt-2 text-lg font-black text-zinc-950">
+            Dedicated Virtual Account &amp; Payout Wallet
+          </h2>
+          <p className="text-xs text-zinc-500">
+            Receive studio settlements into your dedicated Nomba account number and withdraw directly to your Nigerian bank.
+          </p>
+        </div>
+        <button
+          type="button"
+          onClick={() => void load()}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-200 px-3 py-2 text-xs font-bold text-zinc-700 hover:bg-zinc-50 self-start"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Refresh
+        </button>
+      </div>
+
+      {msg && (
+        <div
+          className={`flex items-center gap-2 rounded-2xl border p-3.5 text-xs font-bold ${
+            msg.type === 'ok'
+              ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+              : 'border-rose-200 bg-rose-50 text-rose-900'
+          }`}
+        >
+          {msg.type === 'ok' ? (
+            <CheckCircle2 className="h-4 w-4 shrink-0" />
+          ) : (
+            <AlertCircle className="h-4 w-4 shrink-0" />
+          )}
+          <span>{msg.text}</span>
+        </div>
+      )}
+
+      {/* DVA & Balance Grid */}
+      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+        {/* Virtual Account Card */}
+        <div className="rounded-2xl bg-zinc-950 p-5 text-white">
+          <p className="text-[10px] font-black uppercase tracking-widest text-[#E6D8C3]">
+            Dedicated Virtual Account (NGN)
+          </p>
+          {data?.virtualAccount ? (
+            <div className="mt-3 space-y-3">
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-mono text-2xl font-black tracking-wider">
+                  {data.virtualAccount.account_number}
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard?.writeText(data.virtualAccount!.account_number);
+                    setMsg({ type: 'ok', text: 'Copied DVA account number.' });
+                  }}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white/10 px-2.5 py-1.5 text-[11px] font-bold hover:bg-white/20"
+                >
+                  <Copy className="h-3.5 w-3.5" />
+                  Copy
+                </button>
+              </div>
+              <p className="text-xs font-bold text-zinc-300">
+                {data.virtualAccount.bank_name} • {data.virtualAccount.account_name}
+              </p>
+              <p className="font-mono text-[10px] text-zinc-500">
+                Ref: {data.virtualAccount.account_ref}
+              </p>
+            </div>
+          ) : (
+            <form onSubmit={(e) => void handleProvisionDva(e)} className="mt-3 space-y-3">
+              <p className="text-xs text-zinc-400">
+                {data?.gatewayConfigured
+                  ? 'Generate your dedicated Nomba Bank account number to receive studio credits automatically.'
+                  : 'Admin has not saved Nomba API keys for this environment yet. Once Admin saves keys, you can activate your DVA here.'}
+              </p>
+              <input
+                type="text"
+                maxLength={11}
+                value={bvn}
+                onChange={(e) => setBvn(e.target.value.replace(/\D/g, '').slice(0, 11))}
+                placeholder="Optional 11-digit BVN (if required by Nomba)"
+                className="w-full rounded-xl border border-zinc-800 bg-zinc-900 px-3 py-2 font-mono text-xs text-white placeholder:text-zinc-500"
+              />
+              <button
+                type="submit"
+                disabled={busy || !data?.gatewayConfigured}
+                className="rounded-xl bg-[#E6D8C3] px-4 py-2.5 text-xs font-black text-zinc-950 hover:opacity-90 disabled:opacity-40"
+              >
+                {busy ? 'Creating DVA...' : 'Generate My Nomba DVA'}
+              </button>
+            </form>
+          )}
+        </div>
+
+        {/* Wallet Balance Card */}
+        <div className="rounded-2xl border border-zinc-200 bg-zinc-50 p-5 flex flex-col justify-between">
+          <div>
+            <p className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-widest text-zinc-500">
+              <Wallet className="h-3.5 w-3.5" />
+              Available Wallet Balance
+            </p>
+            <p className="mt-2 text-3xl font-black text-zinc-950">
+              {formatNaira(Number(data?.wallet?.available_balance_kobo || 0))}
+            </p>
+            <div className="mt-3 grid grid-cols-2 gap-2 border-t border-zinc-200 pt-3 text-xs">
+              <div>
+                <p className="text-[10px] font-bold uppercase text-zinc-400">Total Credited</p>
+                <p className="font-black text-emerald-700">
+                  {formatNaira(Number(data?.wallet?.total_credited_kobo || 0))}
+                </p>
+              </div>
+              <div>
+                <p className="text-[10px] font-bold uppercase text-zinc-400">Total Withdrawn</p>
+                <p className="font-black text-zinc-900">
+                  {formatNaira(Number(data?.wallet?.total_withdrawn_kobo || 0))}
+                </p>
+              </div>
+            </div>
+          </div>
+
+          {/* Quick Withdrawal Form */}
+          <form onSubmit={(e) => void handleWithdraw(e)} className="mt-4 flex gap-2">
+            <input
+              type="number"
+              min={100}
+              step="100"
+              required
+              value={withdrawAmountNgn}
+              onChange={(e) => setWithdrawAmountNgn(e.target.value)}
+              placeholder="Amount (NGN)"
+              className="flex-1 rounded-xl border border-zinc-300 bg-white px-3 py-2 text-xs font-bold text-zinc-950"
+            />
+            <button
+              type="submit"
+              disabled={busy || !data?.wallet?.payout_account_number}
+              className="rounded-xl bg-zinc-950 px-4 py-2 text-xs font-black text-white hover:bg-zinc-800 disabled:opacity-40"
+            >
+              Withdraw
+            </button>
+          </form>
+        </div>
+      </div>
+
+      {/* Payout Bank Setup */}
+      <form
+        onSubmit={(e) => void handleVerifyAndSaveBank(e)}
+        className="rounded-2xl border border-zinc-200 bg-zinc-50/70 p-5 space-y-3"
+      >
+        <p className="text-xs font-black text-zinc-950">
+          Linked Payout Bank Account{' '}
+          {resolvedName && (
+            <span className="ml-2 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[10px] font-black text-emerald-800">
+              Verified: {resolvedName}
+            </span>
+          )}
+        </p>
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+          <select
+            value={bankCode}
+            onChange={(e) => setBankCode(e.target.value)}
+            required
+            className="rounded-xl border border-zinc-300 bg-white px-3 py-2.5 text-xs font-semibold text-zinc-900"
+          >
+            <option value="">Select Nigerian Bank...</option>
+            {banks.map((b) => (
+              <option key={b.code} value={b.code}>
+                {b.name}
+              </option>
+            ))}
+          </select>
+          <input
+            type="text"
+            maxLength={10}
+            required
+            value={accountNumber}
+            onChange={(e) => setAccountNumber(e.target.value.replace(/\D/g, '').slice(0, 10))}
+            placeholder="10-Digit Account Number"
+            className="rounded-xl border border-zinc-300 bg-white px-3 py-2.5 font-mono text-xs text-zinc-900"
+          />
+          <button
+            type="submit"
+            disabled={busy || !data?.gatewayConfigured}
+            className="rounded-xl bg-zinc-950 px-4 py-2.5 text-xs font-black text-white hover:bg-zinc-800 disabled:opacity-40"
+          >
+            {busy ? 'Verifying...' : 'Verify & Save Bank'}
+          </button>
+        </div>
+      </form>
+
+      {/* Recent Transactions */}
+      {(data?.transactions || []).length > 0 && (
+        <div className="space-y-2">
+          <p className="text-xs font-black uppercase tracking-wider text-zinc-500">
+            Recent Wallet &amp; DVA Transactions
+          </p>
+          <div className="divide-y divide-zinc-100 rounded-2xl border border-zinc-200">
+            {data!.transactions.slice(0, 10).map((tx) => (
+              <div
+                key={tx.id}
+                className="flex items-center justify-between gap-3 px-4 py-3 text-xs"
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {tx.direction === 'credit' ? (
+                    <ArrowDownLeft className="h-4 w-4 text-emerald-600 shrink-0" />
+                  ) : (
+                    <ArrowUpRight className="h-4 w-4 text-rose-600 shrink-0" />
+                  )}
+                  <div className="min-w-0">
+                    <p className="truncate font-bold text-zinc-900">
+                      {tx.narration || tx.category}
+                    </p>
+                    <p className="font-mono text-[10px] text-zinc-500">
+                      {tx.reference} • {new Date(tx.created_at).toLocaleString('en-NG')}
+                    </p>
+                  </div>
+                </div>
+                <div className="text-right shrink-0">
+                  <p
+                    className={`font-black ${
+                      tx.direction === 'credit' ? 'text-emerald-700' : 'text-zinc-950'
+                    }`}
+                  >
+                    {tx.direction === 'credit' ? '+' : '-'}
+                    {formatNaira(Number(tx.amount_kobo))}
+                  </p>
+                  <p className="text-[10px] font-bold uppercase text-zinc-500">{tx.status}</p>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}

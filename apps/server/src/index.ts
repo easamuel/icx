@@ -17,6 +17,7 @@ import { bookingsRouter } from './routes/bookings.routes.js';
 import { rentalsRouter } from './routes/rentals.routes.js';
 import { editorRouter } from './routes/editor.routes.js';
 import { adminRouter } from './routes/admin.routes.js';
+import { nombaRouter } from './routes/nomba.routes.js';
 
 export const app = express();
 app.set('trust proxy', 1);
@@ -67,7 +68,10 @@ app.use((req: Request & { rawBody?: Buffer }, res: Response, next: NextFunction)
   express.json({
     limit: '60mb',
     verify: (innerReq: Request & { rawBody?: Buffer }, _innerRes, buf) => {
-      if (innerReq.originalUrl.startsWith('/api/v1/payments/paystack/webhook')) {
+      if (
+        innerReq.originalUrl.startsWith('/api/v1/payments/paystack/webhook') ||
+        innerReq.originalUrl.startsWith('/api/v1/nomba/webhook')
+      ) {
         innerReq.rawBody = Buffer.from(buf);
       }
     },
@@ -106,6 +110,7 @@ app.use('/api/v1/bookings', bookingsRouter);
 app.use('/api/v1/rentals', rentalsRouter);
 app.use('/api/v1/editor', editorRouter);
 app.use('/api/v1/admin', adminRouter);
+app.use('/api/v1/nomba', nombaRouter);
 
 // Global Error Handler
 app.use((err: Error, _req: Request, res: Response, _next: NextFunction) => {
