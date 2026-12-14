@@ -393,7 +393,8 @@ const styles = StyleSheet.create({
   tabPill: {
     paddingHorizontal: 14,
     paddingVertical: 9,
-    borderRadius: 999,
+    borderRadius: 16,
+    overflow: 'hidden',
     alignItems: 'center',
     justifyContent: 'center',
   },

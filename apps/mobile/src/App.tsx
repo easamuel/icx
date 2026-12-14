@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { StyleSheet, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
+import * as Updates from 'expo-updates';
 import {
   SafeAreaProvider,
   useSafeAreaInsets,
@@ -43,6 +44,27 @@ function SafeShell() {
     },
     [signInWithGoogleCode]
   );
+
+  useEffect(() => {
+    if (__DEV__ || !Updates.isEnabled) return;
+    let active = true;
+    (async () => {
+      try {
+        const check = await Updates.checkForUpdateAsync();
+        if (active && check.isAvailable) {
+          await Updates.fetchUpdateAsync();
+          if (active) {
+            await Updates.reloadAsync();
+          }
+        }
+      } catch {
+        // Ignore transient network errors when checking for OTA updates
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, []);
 
   useEffect(() => {
     void Linking.getInitialURL().then((initialUrl) => {
