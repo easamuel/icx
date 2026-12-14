@@ -78,21 +78,37 @@ export default function CustomerBookingReviewPage() {
     void loadBooking();
   }, [loadBooking]);
 
+  const [nombaAccount, setNombaAccount] = useState<{
+    mode: 'test' | 'live';
+    accountNumber: string;
+    bankName: string;
+    accountName: string;
+    amountKobo: string;
+    reference: string;
+  } | null>(null);
+  const [loadingNomba, setLoadingNomba] = useState(false);
+
   async function handlePayBooking() {
     if (!data) return;
+    setLoadingNomba(true);
+    setError(null);
     try {
-      const res = await apiFetch<{ authorizationUrl: string }>('/payments/initialize', {
-        method: 'POST',
-        body: JSON.stringify({
-          target_type: 'booking',
-          target_id: data.booking.id,
-          payment_type: 'full',
-          callback_url: window.location.href,
-        }),
-      });
-      window.location.href = res.authorizationUrl;
+      const res = await apiFetch<{
+        mode: 'test' | 'live';
+        accountNumber: string;
+        bankName: string;
+        accountName: string;
+        amountKobo: string;
+        reference: string;
+      }>(`/nomba/bookings/${data.booking.id}/payment-account`);
+      setNombaAccount(res);
+      setBanner(
+        `Transfer ${formatNaira(res.amountKobo)} to ${res.accountNumber} (${res.bankName}) to confirm your booking.`
+      );
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'Payment initialization failed.');
+      setError(err instanceof Error ? err.message : 'Unable to load Nomba transfer account.');
+    } finally {
+      setLoadingNomba(false);
     }
   }
 
@@ -226,11 +242,16 @@ export default function CustomerBookingReviewPage() {
                 {data.booking.status === 'awaiting_payment' && (
                   <button
                     type="button"
+                    disabled={loadingNomba}
                     onClick={handlePayBooking}
-                    className="inline-flex items-center gap-2 rounded-full bg-zinc-950 px-6 py-3.5 text-xs font-black text-white shadow-xl"
+                    className="inline-flex items-center gap-2 rounded-full bg-zinc-950 px-6 py-3.5 text-xs font-black text-white shadow-xl disabled:opacity-50"
                   >
                     <CreditCard className="h-4 w-4" />
-                    <span>Pay {formatNaira(data.booking.price)} via Paystack</span>
+                    <span>
+                      {loadingNomba
+                        ? 'Loading Nomba Account...'
+                        : `Pay ${formatNaira(data.booking.price)} via Nomba Bank`}
+                    </span>
                   </button>
                 )}
 
@@ -269,6 +290,53 @@ export default function CustomerBookingReviewPage() {
                 )}
               </div>
             </div>
+
+            {nombaAccount && data.booking.status === 'awaiting_payment' && (
+              <div className="rounded-3xl border border-zinc-800 bg-zinc-950 p-6 sm:p-8 text-white shadow-lg space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="rounded-full bg-white/10 px-3 py-1 text-[10px] font-black uppercase tracking-widest text-[#E6D8C3]">
+                    Nomba Bank Transfer ({nombaAccount.mode.toUpperCase()})
+                  </span>
+                  <span className="font-mono text-xs text-zinc-400">
+                    Ref: {nombaAccount.reference}
+                  </span>
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-4">
+                  <div>
+                    <p className="text-xs text-zinc-400">Transfer Exact Amount</p>
+                    <p className="text-2xl font-black text-emerald-400">
+                      {formatNaira(nombaAccount.amountKobo)}
+                    </p>
+                  </div>
+                  <div>
+                    <p className="text-xs text-zinc-400">{nombaAccount.bankName}</p>
+                    <p className="font-mono text-2xl font-black tracking-wider">
+                      {nombaAccount.accountNumber}
+                    </p>
+                    <p className="text-xs font-bold text-zinc-300">{nombaAccount.accountName}</p>
+                  </div>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void navigator.clipboard?.writeText(nombaAccount.accountNumber);
+                        setBanner(`Copied Nomba account number ${nombaAccount.accountNumber}.`);
+                      }}
+                      className="rounded-xl bg-white px-4 py-2.5 text-xs font-black text-zinc-950 hover:bg-zinc-200"
+                    >
+                      Copy Account Number
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => void loadBooking()}
+                      className="rounded-xl border border-zinc-700 bg-zinc-900 px-4 py-2.5 text-xs font-black text-white hover:bg-zinc-800"
+                    >
+                      I Have Transferred — Check Status
+                    </button>
+                  </div>
+                </div>
+              </div>
+            )}
 
             {/* Shoot Deliverables Gallery */}
             <div className="rounded-3xl border border-zinc-200 bg-white p-6 sm:p-8 shadow-sm space-y-5">

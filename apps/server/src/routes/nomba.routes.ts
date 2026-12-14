@@ -110,6 +110,117 @@ nombaRouter.post(
 );
 
 // ============================================================================
+// 2B. CUSTOMER BOOKING NOMBA DVA PAYMENT DETAILS (Zero WebView / Native In-App)
+// ============================================================================
+nombaRouter.get(
+  '/bookings/:bookingId/payment-account',
+  requireAuth,
+  async (req: Request, res: Response): Promise<void> => {
+    const bookingId = String(req.params.bookingId || '');
+    if (!UUID_REGEX.test(bookingId)) {
+      res.status(400).json({ error: 'INVALID_BOOKING_ID', message: 'Invalid booking ID.' });
+      return;
+    }
+
+    try {
+      const userId = req.user!.sub;
+      const isAdmin = req.user!.role === 'admin';
+      const cfg = await getRawNombaConfig();
+      const mode = cfg.activeMode;
+
+      const bookingRes = await query<{
+        id: string;
+        customer_id: string;
+        photographer_id: string;
+        service_title: string;
+        price: string;
+        status: string;
+        photographer_name: string;
+      }>(
+        `SELECT b.id, b.customer_id, b.photographer_id, b.service_title, b.price, b.status,
+                pu.full_name AS photographer_name
+         FROM bookings b
+         JOIN photographer_profiles pp ON pp.id = b.photographer_id
+         JOIN users pu ON pu.id = pp.user_id
+         WHERE b.id = $1::uuid
+         LIMIT 1`,
+        [bookingId]
+      );
+
+      const booking = bookingRes.rows[0];
+      if (!booking || (!isAdmin && booking.customer_id !== userId)) {
+        res.status(404).json({ error: 'BOOKING_NOT_FOUND', message: 'Booking not found.' });
+        return;
+      }
+
+      if (!['accepted', 'awaiting_payment'].includes(booking.status)) {
+        res.status(400).json({
+          error: 'BOOKING_NOT_AWAITING_PAYMENT',
+          message: `This booking is currently "${booking.status.replace(/_/g, ' ')}" and does not require payment.`,
+        });
+        return;
+      }
+
+      let dvaRes = await query<{
+        id: string;
+        account_number: string;
+        account_name: string;
+        bank_name: string;
+        account_ref: string;
+      }>(
+        `SELECT id, account_number, account_name, bank_name, account_ref
+         FROM photographer_virtual_accounts
+         WHERE photographer_id = $1::uuid AND mode = $2 AND status = 'active'
+         LIMIT 1`,
+        [booking.photographer_id, mode]
+      );
+
+      let dva = dvaRes.rows[0];
+      if (!dva) {
+        const provisioned = await provisionPhotographerVirtualAccount({
+          photographerId: booking.photographer_id,
+          actorId: userId,
+          modeOverride: mode,
+        });
+        dva = {
+          id: provisioned.virtualAccount.id,
+          account_number: provisioned.virtualAccount.account_number,
+          account_name: provisioned.virtualAccount.account_name,
+          bank_name: provisioned.virtualAccount.bank_name,
+          account_ref: provisioned.virtualAccount.account_ref,
+        };
+      }
+
+      const cleanAccountName = String(dva.account_name || '').replace(
+        /^ICX\s*\/\s*ICX\s*\/\s*/i,
+        'ICX/'
+      );
+
+      res.status(200).json({
+        mode,
+        bookingId: booking.id,
+        bookingStatus: booking.status,
+        amountKobo: booking.price,
+        serviceTitle: booking.service_title,
+        photographerName: booking.photographer_name,
+        accountNumber: dva.account_number,
+        bankName: dva.bank_name,
+        accountName: cleanAccountName,
+        reference: `ICX-BKG-${booking.id.slice(0, 8).toUpperCase()}`,
+      });
+    } catch (error) {
+      res.status(400).json({
+        error: 'NOMBA_BOOKING_PAYMENT_UNAVAILABLE',
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Unable to load Nomba transfer account for this booking.',
+      });
+    }
+  }
+);
+
+// ============================================================================
 // 3. PHOTOGRAPHER DVA & WALLET ENDPOINTS
 // ============================================================================
 nombaRouter.get(

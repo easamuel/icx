@@ -1227,6 +1227,26 @@ export async function processNombaWebhookEvent(params: {
          WHERE photographer_id = $2::uuid AND mode = $3`,
         [netAmountKobo.toString(), dva.photographer_id, effectiveMode]
       );
+
+      // Automatically confirm matching awaiting_payment booking when DVA transfer covers the fee
+      const matchingBookingRes = await client.query<{ id: string }>(
+        `SELECT id FROM bookings
+         WHERE photographer_id = $1::uuid
+           AND status IN ('accepted', 'awaiting_payment')
+           AND price <= $2::bigint
+         ORDER BY created_at DESC
+         LIMIT 1
+         FOR UPDATE`,
+        [dva.photographer_id, amountKobo.toString()]
+      );
+      if (matchingBookingRes.rows[0]) {
+        await client.query(
+          `UPDATE bookings
+           SET status = 'confirmed'
+           WHERE id = $1::uuid`,
+          [matchingBookingRes.rows[0].id]
+        );
+      }
     }
 
     const txInsert = await client.query(

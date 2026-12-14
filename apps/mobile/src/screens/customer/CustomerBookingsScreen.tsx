@@ -28,7 +28,6 @@ import {
 import { getApiBaseUrl } from '../../config/env';
 import { mobileApiFetch } from '../../lib/apiClient';
 import {
-  launchPaystackMobileCheckout,
   unlockAndShareCleanDeliverable,
 } from '../../lib/checkoutAndDownload';
 import {
@@ -158,6 +157,14 @@ export function CustomerBookingsScreen({
     initialBookingId || null
   );
   const [bookingDetail, setBookingDetail] = useState<BookingDetailView | null>(null);
+  const [nombaPaymentInfo, setNombaPaymentInfo] = useState<{
+    mode: 'test' | 'live';
+    accountNumber: string;
+    bankName: string;
+    accountName: string;
+    amountKobo: string;
+    reference: string;
+  } | null>(null);
   const [accessToken, setAccessToken] = useState<string | null>(null);
 
   const [loading, setLoading] = useState(false);
@@ -375,12 +382,19 @@ export function CustomerBookingsScreen({
 
     try {
       if (action === 'pay') {
-        await launchPaystackMobileCheckout({
-          targetType: 'booking',
-          targetId: id,
-          paymentType: 'full',
-        });
-        setSuccessMsg('Payment verified — refreshing booking status...');
+        const payInfo = await mobileApiFetch<{
+          mode: 'test' | 'live';
+          accountNumber: string;
+          bankName: string;
+          accountName: string;
+          amountKobo: string;
+          reference: string;
+        }>(`/nomba/bookings/${id}/payment-account`);
+        setNombaPaymentInfo(payInfo);
+        setSuccessMsg(
+          `Transfer ${formatNaira(payInfo.amountKobo)} to ${payInfo.accountNumber} (${payInfo.bankName}) to confirm your booking.`
+        );
+        return;
       } else if (action === 'complete') {
         await mobileApiFetch(`/bookings/${id}/complete`, { method: 'POST' });
         setSuccessMsg('Shoot marked completed!');
@@ -474,7 +488,7 @@ export function CustomerBookingsScreen({
           <View style={styles.actionRow}>
             {['accepted', 'awaiting_payment'].includes(booking.status) ? (
               <StudioButton
-                label={`Pay ${formatNaira(booking.price)} Now`}
+                label={`Pay ${formatNaira(booking.price)} via Nomba`}
                 small
                 loading={busy}
                 onPress={() => void handleBookingAction('pay')}
@@ -527,6 +541,61 @@ export function CustomerBookingsScreen({
                   </Pressable>
                 ))}
               </View>
+            </View>
+          ) : null}
+          {nombaPaymentInfo && ['accepted', 'awaiting_payment'].includes(booking.status) ? (
+            <View
+              style={{
+                marginTop: 14,
+                backgroundColor: '#09090B',
+                borderRadius: 16,
+                padding: 16,
+                borderWidth: 1,
+                borderColor: '#27272A',
+              }}
+            >
+              <Text
+                style={{
+                  color: '#E6D8C3',
+                  fontSize: 10,
+                  fontWeight: '900',
+                  letterSpacing: 1.4,
+                }}
+              >
+                NOMBA BANK TRANSFER ({nombaPaymentInfo.mode.toUpperCase()})
+              </Text>
+              <Text
+                selectable
+                style={{
+                  color: '#FFFFFF',
+                  fontSize: 24,
+                  fontWeight: '900',
+                  letterSpacing: 1.5,
+                  marginTop: 8,
+                }}
+              >
+                {nombaPaymentInfo.accountNumber}
+              </Text>
+              <Text style={{ color: '#D4D4D8', fontSize: 12, fontWeight: '700', marginTop: 4 }}>
+                {nombaPaymentInfo.bankName} • {nombaPaymentInfo.accountName}
+              </Text>
+              <Text style={{ color: '#A1A1AA', fontSize: 11, marginTop: 6 }}>
+                Exact Amount: {formatNaira(nombaPaymentInfo.amountKobo)} • Ref: {nombaPaymentInfo.reference}
+              </Text>
+              <Text style={{ color: '#71717A', fontSize: 10.5, marginTop: 4 }}>
+                Long-press the account number above to copy. Once you transfer, tap below to verify.
+              </Text>
+              <StudioButton
+                label="I Have Transferred — Check Status"
+                small
+                variant="secondary"
+                loading={loading}
+                onPress={() => {
+                  setSuccessMsg('Checking Nomba payment confirmation...');
+                  void loadBookingDetail(booking.id);
+                }}
+                style={{ marginTop: 12 }}
+              />
             </View>
           ) : null}
         </StudioCard>
