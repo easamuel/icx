@@ -109,8 +109,8 @@ export function CustomerEditingScreen({
         setDepositPct(pkgRes.depositPercentage);
       }
       const defaultPkg = pkgList[1] ?? pkgList[0];
-      if (defaultPkg && !selectedPkgId) {
-        setSelectedPkgId(defaultPkg.id);
+      if (defaultPkg) {
+        setSelectedPkgId((prev) => prev || defaultPkg.id);
       }
       setOrders(ordRes.orders || []);
     } catch {
@@ -118,7 +118,7 @@ export function CustomerEditingScreen({
     } finally {
       setLoading(false);
     }
-  }, [selectedPkgId]);
+  }, []);
 
   const loadOrderDetail = useCallback(async (orderId: string) => {
     setLoading(true);
@@ -453,10 +453,19 @@ export function CustomerEditingScreen({
           <Text style={styles.stepTitle}>Choose Retouching Standard</Text>
           <Text style={styles.stepSub}>Select one tier below to unlock Step 02.</Text>
         </View>
-        {selectedPkg ? (
-          <StudioBadge label={`${selectedPkg.name} selected`} tone="success" />
-        ) : null}
       </View>
+
+      {selectedPkg ? (
+        <View style={{ alignSelf: 'flex-start', marginBottom: 12 }}>
+          <StudioBadge label={`${selectedPkg.name} selected`} tone="success" />
+        </View>
+      ) : null}
+
+      {loading && packages.length === 0 ? (
+        <StudioCard>
+          <Text style={styles.meta}>Loading studio retouching standards...</Text>
+        </StudioCard>
+      ) : null}
 
       {/* Package Cards */}
       {packages.map((pkg) => {
@@ -596,14 +605,14 @@ const styles = StyleSheet.create({
   heroHeader: {
     borderBottomWidth: 1,
     borderBottomColor: '#E4E4E7',
-    paddingBottom: 16,
-    marginBottom: 18,
+    paddingBottom: 12,
+    marginBottom: 14,
   },
   heroHeading: {
-    fontSize: 26,
+    fontSize: 23,
     fontWeight: '900',
     color: '#09090B',
-    letterSpacing: -0.5,
+    letterSpacing: -0.4,
   },
   heroSub: {
     fontSize: 13,

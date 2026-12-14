@@ -1223,11 +1223,15 @@ authRouter.get('/google', async (req: Request, res: Response): Promise<void> => 
   const redirectTarget = String(req.query.redirect || '').startsWith('/')
     ? String(req.query.redirect)
     : '';
+  const rawMobileRedirect = String(req.query.mobile_redirect || '').trim();
+  const mobileRedirect = /^(icxstudios|exp|exps):\/\//i.test(rawMobileRedirect)
+    ? rawMobileRedirect
+    : '';
   const state = crypto.randomBytes(24).toString('hex');
 
   await redis.set(
     `oauth:google:state:${state}`,
-    JSON.stringify({ intent, redirect: redirectTarget }),
+    JSON.stringify({ intent, redirect: redirectTarget, mobileRedirect }),
     'EX',
     600
   );
@@ -1261,7 +1265,11 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
   }
   await redis.del(`oauth:google:state:${state}`);
 
-  const statePayload = JSON.parse(statePayloadRaw) as { intent?: string; redirect?: string };
+  const statePayload = JSON.parse(statePayloadRaw) as {
+    intent?: string;
+    redirect?: string;
+    mobileRedirect?: string;
+  };
   const clientId = env.GOOGLE_CLIENT_ID || process.env.GOOGLE_CLIENT_ID;
   const clientSecret = env.GOOGLE_CLIENT_SECRET || process.env.GOOGLE_CLIENT_SECRET;
   const callbackUrl =
@@ -1395,6 +1403,12 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
       'EX',
       120
     );
+
+    if (statePayload.mobileRedirect) {
+      const sep = statePayload.mobileRedirect.includes('?') ? '&' : '?';
+      res.redirect(`${statePayload.mobileRedirect}${sep}code=${encodeURIComponent(exchangeCode)}`);
+      return;
+    }
 
     res.redirect(`${webUrl}/auth/google-callback?code=${encodeURIComponent(exchangeCode)}`);
   } catch (error) {

@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
 import * as FileSystem from 'expo-file-system/legacy';
+import * as ExpoLinking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
 import {
   isValidNigerianPhone,
@@ -204,20 +205,32 @@ export function AuthScreen({
 
   async function handleGoogleOAuth(intent: 'login' | 'register') {
     setErrorMessage(null);
-    const oauthUrl = `${getApiBaseUrl()}/auth/google?intent=${intent}`;
-    const callbackUrl = `${STUDIO_ENV.webBaseUrl}/auth/google-callback`;
+    const mobileCallback = ExpoLinking.createURL('auth/google-callback');
+    const oauthUrl =
+      Platform.OS === 'web'
+        ? `${getApiBaseUrl()}/auth/google?intent=${intent}`
+        : `${getApiBaseUrl()}/auth/google?intent=${intent}&mobile_redirect=${encodeURIComponent(
+            mobileCallback
+          )}`;
 
     try {
       if (Platform.OS === 'web') {
         await Linking.openURL(oauthUrl);
         return;
       }
-      const res = await WebBrowser.openAuthSessionAsync(oauthUrl, callbackUrl);
+      const res = await WebBrowser.openAuthSessionAsync(oauthUrl, mobileCallback);
       if (res.type === 'success' && res.url) {
         const parsed = parseStudioDeepLink(res.url);
-        if (parsed?.kind === 'google_oauth') {
+        let code = parsed?.kind === 'google_oauth' ? parsed.code : '';
+        if (!code) {
+          const match = res.url.match(/[?&]code=([^&]+)/i);
+          if (match?.[1]) code = decodeURIComponent(match[1]);
+        }
+        if (code) {
           setBusy(true);
-          await signInWithGoogleCode(parsed.code);
+          await signInWithGoogleCode(code);
+        } else {
+          setErrorMessage('Google sign-in did not return an authorization code. Please try again.');
         }
       }
     } catch (err) {
