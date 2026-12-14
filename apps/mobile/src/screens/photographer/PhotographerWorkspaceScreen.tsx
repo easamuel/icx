@@ -18,6 +18,7 @@ import {
 } from '@icx/shared-types';
 import { formatNaira, ICX_COLORS } from '@icx/ui-core';
 import { IcxLogoMobile } from '../../components/brand/IcxLogoMobile';
+import { TabNavIcon, type TabIconName } from '../../components/common/TabNavIcon';
 import {
   EmptyStudioState,
   ErrorBanner,
@@ -1037,28 +1038,28 @@ export function PhotographerWorkspaceScreen({
         )}
       </View>
 
-      {/* Photographer Bottom Tabs */}
+      {/* Photographer Bottom Tabs (Sleek Icon-Only Bar) */}
       <View style={styles.tabBar}>
         {(
           [
-            { key: 'inbox', label: 'Bookings' },
-            { key: 'schedule', label: 'Schedule' },
-            { key: 'banking', label: 'Wallet' },
-            { key: 'profile', label: 'Profile' },
-            { key: 'security', label: 'Account' },
+            { key: 'inbox', label: 'Bookings', icon: 'bookings' as TabIconName },
+            { key: 'schedule', label: 'Schedule', icon: 'schedule' as TabIconName },
+            { key: 'banking', label: 'Wallet', icon: 'wallet' as TabIconName },
+            { key: 'profile', label: 'Profile', icon: 'profile' as TabIconName },
+            { key: 'security', label: 'Account', icon: 'security' as TabIconName },
           ] as const
         ).map((item) => {
           const active = tab === item.key;
           return (
             <Pressable
               key={item.key}
+              accessibilityRole="tab"
+              accessibilityLabel={item.label}
               onPress={() => setTab(item.key)}
               style={styles.tabBtn}
             >
               <View style={[styles.tabPill, active && styles.tabPillActive]}>
-                <Text style={[styles.tabText, active && styles.tabTextActive]}>
-                  {item.label}
-                </Text>
+                <TabNavIcon name={item.icon} active={active} />
               </View>
             </Pressable>
           );

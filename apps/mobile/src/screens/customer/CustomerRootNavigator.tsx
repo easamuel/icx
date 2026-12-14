@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ICX_COLORS } from '@icx/ui-core';
 import { IcxLogoMobile } from '../../components/brand/IcxLogoMobile';
+import { TabNavIcon, type TabIconName } from '../../components/common/TabNavIcon';
 import { WhatsAppConcierge } from '../../components/common/WhatsAppConcierge';
 import { useAuth } from '../../state/AuthContext';
 import { AuthScreen } from '../auth/AuthScreen';
@@ -113,17 +114,19 @@ export function CustomerRootNavigator({
         <View style={styles.tabBar}>
           {(
             [
-              { key: 'home', label: 'Home' },
-              { key: 'editing', label: 'Editing' },
-              { key: 'bookings', label: 'Photographers' },
-              { key: 'rentals', label: 'Rentals' },
-              { key: 'auth', label: 'Sign In' },
+              { key: 'home', label: 'Home', icon: 'home' as TabIconName },
+              { key: 'editing', label: 'Editing', icon: 'editing' as TabIconName },
+              { key: 'bookings', label: 'Photographers', icon: 'photographers' as TabIconName },
+              { key: 'rentals', label: 'Rentals', icon: 'rentals' as TabIconName },
+              { key: 'auth', label: 'Sign In', icon: 'auth' as TabIconName },
             ] as const
           ).map((tab) => {
             const selected = activeTab === tab.key;
             return (
               <Pressable
                 key={tab.key}
+                accessibilityRole="tab"
+                accessibilityLabel={tab.label}
                 onPress={() => {
                   if (tab.key === 'auth') setAuthInitialMode('login');
                   setActiveTab(tab.key);
@@ -131,12 +134,7 @@ export function CustomerRootNavigator({
                 style={styles.tabBtn}
               >
                 <View style={[styles.tabPill, selected && styles.tabPillSelected]}>
-                  <Text
-                    numberOfLines={1}
-                    style={[styles.tabText, selected && styles.tabTextSelected]}
-                  >
-                    {tab.label}
-                  </Text>
+                  <TabNavIcon name={tab.icon} active={selected} />
                 </View>
               </Pressable>
             );
@@ -262,15 +260,19 @@ export function CustomerRootNavigator({
 
       <WhatsAppConcierge />
 
-      {/* Bottom Tab Navigation (1:1 with AppNavbar navLinks: Home, Photo Editing, Photographers, Rent Equipment, Dashboard) */}
+      {/* Bottom Tab Navigation (Sleek Icon-Only Studio Bar) */}
       <View style={styles.tabBar}>
         {(
           [
-            { key: 'home', label: 'Home' },
-            { key: 'editing', label: 'Editing' },
-            { key: 'bookings', label: 'Photographers' },
-            { key: 'rentals', label: 'Rentals' },
-            { key: 'overview', label: 'Dashboard' },
+            { key: 'home', label: 'Home', icon: 'home' as TabIconName },
+            { key: 'editing', label: 'Photo Editing', icon: 'editing' as TabIconName },
+            { key: 'bookings', label: 'Photographers', icon: 'photographers' as TabIconName },
+            { key: 'rentals', label: 'Rent Equipment', icon: 'rentals' as TabIconName },
+            {
+              key: 'overview',
+              label: user ? 'Dashboard' : 'Sign In',
+              icon: (user ? 'dashboard' : 'auth') as TabIconName,
+            },
           ] as const
         ).map((tab) => {
           const selected =
@@ -279,6 +281,8 @@ export function CustomerRootNavigator({
           return (
             <Pressable
               key={tab.key}
+              accessibilityRole="tab"
+              accessibilityLabel={tab.label}
               onPress={() => {
                 if (tab.key === 'overview' && !user) {
                   setActiveTab('auth');
@@ -291,12 +295,7 @@ export function CustomerRootNavigator({
               <View
                 style={[styles.tabPill, selected && styles.tabPillSelected]}
               >
-                <Text
-                  numberOfLines={1}
-                  style={[styles.tabText, selected && styles.tabTextSelected]}
-                >
-                  {tab.label}
-                </Text>
+                <TabNavIcon name={tab.icon} active={selected} />
               </View>
             </Pressable>
           );
@@ -392,9 +391,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   tabPill: {
-    paddingHorizontal: 8,
-    paddingVertical: 7,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
     borderRadius: 999,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   tabPillSelected: {
     backgroundColor: '#09090B',
