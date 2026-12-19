@@ -95,7 +95,7 @@ export function StudioPreloader({ ready }: StudioPreloaderProps) {
           { opacity: brandOpacity, transform: [{ scale: brandScale }] },
         ]}
       >
-        <IcxLogoMobile variant="light" />
+        <IcxLogoMobile variant="light" size="lg" />
 
         <View style={styles.track}>
           <Animated.View style={[styles.fill, { width: barWidth }]} />

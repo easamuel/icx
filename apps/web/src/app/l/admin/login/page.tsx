@@ -82,7 +82,7 @@ export default function SecretAdminLoginPage() {
         {/* Brand Header */}
         <div className="text-center space-y-3">
           <div className="inline-flex items-center justify-center">
-            <IcxLogo variant="dark" mark="slash" showText={true} />
+            <IcxLogo variant="light" className="h-9 sm:h-10" />
           </div>
           <div className="flex items-center justify-center gap-2 pt-2">
             <span className="inline-flex items-center gap-1.5 rounded-full border border-zinc-800 bg-zinc-900/80 px-3 py-1 text-[11px] font-black uppercase tracking-widest text-[#E6D8C3]">

@@ -77,7 +77,7 @@ export function buildStudioEmailTemplate(options: {
         <table width="100%" cellpadding="0" cellspacing="0" style="max-width: 560px; background-color: #FFFFFF; border: 1px solid #E4E4E7; border-radius: 12px; overflow: hidden;">
           <tr>
             <td style="background-color: #09090B; padding: 20px 32px;">
-              <span style="color: #E6D8C3; font-size: 20px; font-weight: 900; letter-spacing: 1.5px;">ICX STUDIOS</span>
+              <img src="https://icxora.com/logo.png" alt="ICXORA" height="28" style="display: block; height: 28px; width: auto; border: 0; color: #E6D8C3; font-size: 20px; font-weight: 900; letter-spacing: 1.5px;" />
             </td>
           </tr>
           <tr>

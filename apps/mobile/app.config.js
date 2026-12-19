@@ -6,19 +6,19 @@ const EAS_PROJECT_ID = '516aa2aa-59ab-4675-a1a3-8e0fd6fe2f46';
 /** @type {Record<string, { name: string; bundleSuffix: string; defaultApiUrl: string; defaultWebUrl: string }>} */
 const ENV_META = {
   development: {
-    name: 'ICX Studios',
+    name: 'ICXORA',
     bundleSuffix: '.dev',
     defaultApiUrl: 'https://icxora.com/api/v1',
     defaultWebUrl: 'https://icxora.com',
   },
   preview: {
-    name: 'ICX Studios',
+    name: 'ICXORA',
     bundleSuffix: '.preview',
     defaultApiUrl: 'https://icxora.com/api/v1',
     defaultWebUrl: 'https://icxora.com',
   },
   production: {
-    name: 'ICX Studios',
+    name: 'ICXORA',
     bundleSuffix: '',
     defaultApiUrl: 'https://icxora.com/api/v1',
     defaultWebUrl: 'https://icxora.com',
