@@ -185,25 +185,38 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     []
   );
 
-  const signInWithGoogleCode = useCallback(async (exchangeCode: string) => {
-    const res = await mobileApiFetch<{
-      user: PublicUserProfile;
-      accessToken: string;
-      refreshToken?: string;
-    }>('/auth/google/exchange', {
-      method: 'POST',
-      skipAuth: true,
-      body: JSON.stringify({ code: exchangeCode }),
-    });
+  const processedGoogleCodesRef = React.useRef<Set<string>>(new Set());
 
-    if (res.accessToken && res.user) {
-      setJustRegistered(false);
-      await mobileTokenStorage.saveTokens(
-        res.accessToken,
-        res.refreshToken || res.accessToken
-      );
-      await saveStoredUserProfile(res.user);
-      setUser(res.user);
+  const signInWithGoogleCode = useCallback(async (exchangeCode: string) => {
+    const cleanCode = exchangeCode.trim();
+    if (!cleanCode || processedGoogleCodesRef.current.has(cleanCode)) {
+      return;
+    }
+    processedGoogleCodesRef.current.add(cleanCode);
+
+    try {
+      const res = await mobileApiFetch<{
+        user: PublicUserProfile;
+        accessToken: string;
+        refreshToken?: string;
+      }>('/auth/google/exchange', {
+        method: 'POST',
+        skipAuth: true,
+        body: JSON.stringify({ code: cleanCode }),
+      });
+
+      if (res.accessToken && res.user) {
+        setJustRegistered(false);
+        await mobileTokenStorage.saveTokens(
+          res.accessToken,
+          res.refreshToken || res.accessToken
+        );
+        await saveStoredUserProfile(res.user);
+        setUser(res.user);
+      }
+    } catch (err) {
+      processedGoogleCodesRef.current.delete(cleanCode);
+      throw err;
     }
   }, []);
 

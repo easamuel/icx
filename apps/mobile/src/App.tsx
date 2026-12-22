@@ -7,19 +7,23 @@ import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context';
-import { ICX_COLORS } from '@icx/ui-core';
 import { StudioPreloader } from './components/common/StudioPreloader';
 import { resolveMobileRootScreenForRole } from './index';
 import { parseStudioDeepLink } from './lib/deepLinks';
+import { AuthScreen } from './screens/auth/AuthScreen';
 import { CustomerRootNavigator } from './screens/customer/CustomerRootNavigator';
+import { OnboardingFlowScreen } from './screens/onboarding/OnboardingFlowScreen';
 import { PhotographerWorkspaceScreen } from './screens/photographer/PhotographerWorkspaceScreen';
 import { WebOnlyRoleNoticeScreen } from './screens/shared/WebOnlyRoleNoticeScreen';
 import { AuthProvider, useAuth } from './state/AuthContext';
+import { OBSIDIAN } from './theme/obsidianTheme';
 
 function SafeShell() {
   const insets = useSafeAreaInsets();
   const { user, bootstrapping, signInWithGoogleCode } = useAuth();
 
+  const [guestStage, setGuestStage] = useState<'onboarding' | 'auth'>('onboarding');
+  const [guestAuthMode, setGuestAuthMode] = useState<'login' | 'register'>('register');
   const [pendingVerifyToken, setPendingVerifyToken] = useState<string | null>(null);
   const [pendingResetToken, setPendingResetToken] = useState<string | null>(null);
   const [pendingOrderId, setPendingOrderId] = useState<string | null>(null);
@@ -34,6 +38,7 @@ function SafeShell() {
         setPendingVerifyToken(parsed.token);
       } else if (parsed.kind === 'reset_password') {
         setPendingResetToken(parsed.token);
+        setGuestStage('auth');
       } else if (parsed.kind === 'google_oauth') {
         void signInWithGoogleCode(parsed.code).catch(() => undefined);
       } else if (parsed.kind === 'edit_order') {
@@ -80,21 +85,32 @@ function SafeShell() {
     };
   }, [handleIncomingUrl]);
 
-  // Zero prescreen: opens directly into the Home & Studio Navigator just like https://icxora.com
+  // Follows the Figma mobile prototype: Welcome -> 01/03..03/03 Onboarding -> Auth -> Workspace
   let content: React.ReactNode;
   if (!user) {
-    content = (
-      <CustomerRootNavigator
-        deepLinkVerifyToken={pendingVerifyToken}
-        onClearDeepLinkVerifyToken={() => setPendingVerifyToken(null)}
-        deepLinkResetToken={pendingResetToken}
-        onClearDeepLinkResetToken={() => setPendingResetToken(null)}
-        deepLinkOrderId={pendingOrderId}
-        onClearDeepLinkOrderId={() => setPendingOrderId(null)}
-        deepLinkBookingId={pendingBookingId}
-        onClearDeepLinkBookingId={() => setPendingBookingId(null)}
-      />
-    );
+    if (guestStage === 'onboarding' && !pendingResetToken) {
+      content = (
+        <OnboardingFlowScreen
+          onCreateAccount={() => {
+            setGuestAuthMode('register');
+            setGuestStage('auth');
+          }}
+          onSignIn={() => {
+            setGuestAuthMode('login');
+            setGuestStage('auth');
+          }}
+        />
+      );
+    } else {
+      content = (
+        <AuthScreen
+          initialMode={pendingResetToken ? 'reset' : guestAuthMode}
+          onNavigateBack={() => setGuestStage('onboarding')}
+          initialResetToken={pendingResetToken}
+          onClearInitialResetToken={() => setPendingResetToken(null)}
+        />
+      );
+    }
   } else {
     const rootTarget = resolveMobileRootScreenForRole(user);
     if (rootTarget === 'CustomerRootStack') {
@@ -156,10 +172,10 @@ export default function App() {
 const styles = StyleSheet.create({
   safeArea: {
     flex: 1,
-    backgroundColor: '#09090B',
+    backgroundColor: OBSIDIAN.bg,
   },
   innerBody: {
     flex: 1,
-    backgroundColor: ICX_COLORS.deepSlate,
+    backgroundColor: OBSIDIAN.bg,
   },
 });

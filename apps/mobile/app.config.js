@@ -132,7 +132,7 @@ module.exports = ({ config }) => {
       appEnv: APP_ENV,
       apiBaseUrl: process.env.EXPO_PUBLIC_API_URL || current.defaultApiUrl,
       webBaseUrl: process.env.EXPO_PUBLIC_WEB_URL || current.defaultWebUrl,
-      whatsappNumber: process.env.EXPO_PUBLIC_WHATSAPP_NUMBER || '2348010000001',
+      whatsappNumber: process.env.EXPO_PUBLIC_WHATSAPP_NUMBER || '2348029583751',
       eas: {
         projectId: EAS_PROJECT_ID,
       },

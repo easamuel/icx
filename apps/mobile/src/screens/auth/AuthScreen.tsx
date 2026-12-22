@@ -1,6 +1,5 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Image,
   KeyboardAvoidingView,
   Linking,
   Platform,
@@ -8,67 +7,37 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
-import * as ImagePicker from 'expo-image-picker';
-import * as FileSystem from 'expo-file-system/legacy';
 import * as ExpoLinking from 'expo-linking';
 import * as WebBrowser from 'expo-web-browser';
-
-WebBrowser.maybeCompleteAuthSession();
+import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import {
   isValidNigerianPhone,
   LoginSchema,
   normalizeNigerianPhone,
   RegisterSchema,
 } from '@icx/shared-types';
-import { ICX_COLORS } from '@icx/ui-core';
 import { IcxLogoMobile } from '../../components/brand/IcxLogoMobile';
-import {
-  ErrorBanner,
-  StudioBadge,
-  StudioButton,
-  StudioCard,
-  StudioInput,
-  SuccessBanner,
-} from '../../components/common/StudioPrimitives';
 import { getApiBaseUrl, STUDIO_ENV } from '../../config/env';
 import { mobileApiFetch, MobileApiError } from '../../lib/apiClient';
 import { parseStudioDeepLink } from '../../lib/deepLinks';
 import { useAuth } from '../../state/AuthContext';
+import { OBSIDIAN, SERIF_FONT } from '../../theme/obsidianTheme';
 
-type AuthMode = 'login' | 'register' | 'reset';
+WebBrowser.maybeCompleteAuthSession();
 
-const SPECIALTY_OPTIONS = [
-  'Editorial & Portrait Photography',
-  'Wedding & Luxury Events',
-  'Commercial & Product Studio',
-  'Fashion & Beauty',
-  'Documentary & Lifestyle',
-  'Architecture & Real Estate',
-] as const;
+type AuthMode = 'login' | 'register' | 'google' | 'verify' | 'reset';
 
 function sanitizePhoneDigits(raw: string): string {
   const digits = normalizeNigerianPhone(raw).replace(/\D/g, '');
   return digits.slice(0, 11);
 }
 
-function validatePhoneInput(phone: string): string | null {
-  if (!isValidNigerianPhone(phone)) {
-    return 'Enter a valid 11-digit Nigerian phone number (e.g., 0803XXXXXXX, 0812XXXXXXX, 0703XXXXXXX, 0902XXXXXXX).';
-  }
-  return null;
-}
-
 function resolveNetworkErrorMessage(err: unknown, fallback: string): string {
   if (err instanceof MobileApiError) {
     return err.message;
-  }
-  if (Platform.OS === 'web' && typeof window !== 'undefined') {
-    const host = window.location?.hostname || '';
-    if (host === 'localhost' || host === '127.0.0.1') {
-      return 'Browser CORS blocked http://localhost:8081 from calling https://icxora.com. Test on your phone in Expo Go (native iOS/Android has no browser CORS), or add http://localhost:8081 to CORS_ORIGINS on the server.';
-    }
   }
   if (err instanceof Error && err.message && err.message !== 'Failed to fetch') {
     return err.message;
@@ -76,21 +45,117 @@ function resolveNetworkErrorMessage(err: unknown, fallback: string): string {
   return fallback;
 }
 
+function EyeIcon({ visible }: { visible: boolean }) {
+  return (
+    <Svg width={20} height={20} viewBox="0 0 24 24" fill="none">
+      {visible ? (
+        <>
+          <Path
+            d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7Z"
+            stroke={OBSIDIAN.gold}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Circle
+            cx={12}
+            cy={12}
+            r={3}
+            stroke={OBSIDIAN.gold}
+            strokeWidth={1.8}
+          />
+        </>
+      ) : (
+        <>
+          <Path
+            d="M17.94 17.94A10.07 10.07 0 0 1 12 19c-6.5 0-10-7-10-7a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c6.5 0 10 7 10 7a18.5 18.5 0 0 1-2.16 3.19"
+            stroke={OBSIDIAN.textSecondary}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          />
+          <Path
+            d="M3 3l18 18"
+            stroke={OBSIDIAN.textSecondary}
+            strokeWidth={1.8}
+            strokeLinecap="round"
+          />
+        </>
+      )}
+    </Svg>
+  );
+}
+
+function MailEnvelopeIcon() {
+  return (
+    <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
+      <Rect
+        x={3}
+        y={5}
+        width={18}
+        height={14}
+        rx={2.5}
+        stroke={OBSIDIAN.gold}
+        strokeWidth={1.8}
+      />
+      <Path
+        d="M3.5 7l8.5 6 8.5-6"
+        stroke={OBSIDIAN.gold}
+        strokeWidth={1.8}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </Svg>
+  );
+}
+
 interface AuthScreenProps {
-  initialMode?: AuthMode;
+  initialMode?: 'login' | 'register' | 'verify' | 'reset';
   onNavigateHome?: () => void;
+  onNavigateBack?: () => void;
   initialResetToken?: string | null;
   onClearInitialResetToken?: () => void;
+  initialVerifyEmail?: string;
+  initialVerifyToken?: string | null;
+  onClearInitialVerifyToken?: () => void;
+  onVerified?: () => void;
 }
 
 export function AuthScreen({
-  initialMode = 'login',
+  initialMode = 'register',
   onNavigateHome,
+  onNavigateBack,
   initialResetToken,
   onClearInitialResetToken,
+  initialVerifyEmail,
+  initialVerifyToken,
+  onClearInitialVerifyToken,
+  onVerified,
 }: AuthScreenProps = {}) {
-  const { signIn, signInWithGoogleCode, registerAccount } = useAuth();
+  const { signIn, signInWithGoogleCode, registerAccount, refreshProfile } = useAuth();
   const [mode, setMode] = useState<AuthMode>(initialMode);
+
+  // Credentials
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState(initialVerifyEmail || '');
+  const [phone, setPhone] = useState('');
+  const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [totpCode, setTotpCode] = useState('');
+  const [needsTotp, setNeedsTotp] = useState(false);
+
+  // Email link verification state
+  const [resendSeconds, setResendSeconds] = useState(28);
+
+  // Reset password
+  const [resetToken, setResetToken] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [showNewPassword, setShowNewPassword] = useState(false);
+  const [resetRequested, setResetRequested] = useState(false);
+
+  const [busy, setBusy] = useState(false);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [successMessage, setSuccessMessage] = useState<string | null>(null);
 
   useEffect(() => {
     setMode(initialMode);
@@ -98,35 +163,11 @@ export function AuthScreen({
     setSuccessMessage(null);
   }, [initialMode]);
 
-  // Shared credentials
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [showPassword, setShowPassword] = useState(false);
-  const [totpCode, setTotpCode] = useState('');
-  const [needsTotp, setNeedsTotp] = useState(false);
-
-  // Registration state
-  const [fullName, setFullName] = useState('');
-  const [phone, setPhone] = useState('');
-  const [phoneError, setPhoneError] = useState<string | null>(null);
-  const [role, setRole] = useState<'customer' | 'photographer'>('customer');
-
-  // Photographer application state (matches apps/web/src/app/auth/register/page.tsx)
-  const [location, setLocation] = useState('Lagos, Nigeria');
-  const [specialty, setSpecialty] = useState<string>(SPECIALTY_OPTIONS[0]);
-  const [yearsExperience, setYearsExperience] = useState('3');
-  const [bio, setBio] = useState('');
-  const [portfolioUrls, setPortfolioUrls] = useState<string[]>([]);
-  const [uploadingProof, setUploadingProof] = useState(false);
-
-  // Password reset state
-  const [resetToken, setResetToken] = useState('');
-  const [newPassword, setNewPassword] = useState('');
-  const [resetRequested, setResetRequested] = useState(false);
-
-  const [busy, setBusy] = useState(false);
-  const [errorMessage, setErrorMessage] = useState<string | null>(null);
-  const [successMessage, setSuccessMessage] = useState<string | null>(null);
+  useEffect(() => {
+    if (initialVerifyEmail) {
+      setEmail(initialVerifyEmail);
+    }
+  }, [initialVerifyEmail]);
 
   useEffect(() => {
     if (initialResetToken && initialResetToken.trim()) {
@@ -138,126 +179,80 @@ export function AuthScreen({
     }
   }, [initialResetToken, onClearInitialResetToken]);
 
-  function handlePhoneChange(val: string) {
-    const sanitized = sanitizePhoneDigits(val);
-    setPhone(sanitized);
-    if (sanitized.length === 11) {
-      setPhoneError(validatePhoneInput(sanitized));
-    } else {
-      setPhoneError(null);
-    }
-  }
-
-  async function handlePickProofImages() {
-    const remainingSlots = 10 - portfolioUrls.length;
-    if (remainingSlots <= 0) {
-      setErrorMessage('You can upload a maximum of 10 proof-of-work images.');
-      return;
-    }
-
-    const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-    if (!perm.granted) {
-      setErrorMessage('Photo library permission is required to upload portfolio images.');
-      return;
-    }
-
-    const picked = await ImagePicker.launchImageLibraryAsync({
-      mediaTypes: ['images'],
-      allowsMultipleSelection: true,
-      selectionLimit: remainingSlots,
-      quality: 0.88,
-    });
-
-    if (picked.canceled || !picked.assets?.length) return;
-
-    setUploadingProof(true);
-    setErrorMessage(null);
-
-    try {
-      const uploaded: string[] = [];
-      for (const asset of picked.assets.slice(0, remainingSlots)) {
-        const mime = asset.mimeType || 'image/jpeg';
-        let dataUri: string;
-
-        if (Platform.OS === 'web' && asset.uri.startsWith('data:image/')) {
-          dataUri = asset.uri;
-        } else {
-          const b64 = await FileSystem.readAsStringAsync(asset.uri, {
-            encoding: FileSystem.EncodingType.Base64,
-          });
-          dataUri = `data:${mime};base64,${b64}`;
-        }
-
-        const res = await mobileApiFetch<{ url: string }>('/uploads/portfolio-proof', {
+  // Automatically verify if user tapped the email verification link and returned via deep link
+  useEffect(() => {
+    if (!initialVerifyToken || !initialVerifyToken.trim()) return;
+    const token = initialVerifyToken.trim();
+    onClearInitialVerifyToken?.();
+    let active = true;
+    (async () => {
+      setBusy(true);
+      setErrorMessage(null);
+      try {
+        await mobileApiFetch('/auth/verify-email', {
           method: 'POST',
-          skipAuth: true,
-          body: JSON.stringify({ base64Data: dataUri }),
+          body: JSON.stringify({ token }),
         });
-        uploaded.push(res.url);
+        await refreshProfile();
+        if (active) {
+          setSuccessMessage('Your email has been verified.');
+          onVerified?.();
+        }
+      } catch (err) {
+        if (active) {
+          setErrorMessage(
+            resolveNetworkErrorMessage(err, 'Verification link is invalid or expired.')
+          );
+        }
+      } finally {
+        if (active) setBusy(false);
       }
-      setPortfolioUrls((prev) => [...prev, ...uploaded]);
-    } catch (err) {
-      setErrorMessage(
-        resolveNetworkErrorMessage(err, 'Failed to upload proof-of-work image.')
-      );
-    } finally {
-      setUploadingProof(false);
-    }
-  }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [initialVerifyToken, onClearInitialVerifyToken, refreshProfile, onVerified]);
 
-  async function handleGoogleOAuth(intent: 'login' | 'register') {
+  useEffect(() => {
+    if (mode !== 'verify' || resendSeconds <= 0) return;
+    const timer = setInterval(() => {
+      setResendSeconds((s) => Math.max(0, s - 1));
+    }, 1000);
+    return () => clearInterval(timer);
+  }, [mode, resendSeconds]);
+
+  function handleBack() {
     setErrorMessage(null);
-    const mobileCallback = ExpoLinking.createURL('auth/google-callback');
-    const oauthUrl =
-      Platform.OS === 'web'
-        ? `${getApiBaseUrl()}/auth/google?intent=${intent}`
-        : `${getApiBaseUrl()}/auth/google?intent=${intent}&mobile_redirect=${encodeURIComponent(
-            mobileCallback
-          )}`;
-
-    try {
-      if (Platform.OS === 'web') {
-        await Linking.openURL(oauthUrl);
-        return;
+    setSuccessMessage(null);
+    if (mode === 'google' || mode === 'reset') {
+      setMode('register');
+      return;
+    }
+    if (mode === 'verify') {
+      if (onNavigateBack) {
+        onNavigateBack();
+      } else {
+        setMode('login');
       }
-      const res = await WebBrowser.openAuthSessionAsync(oauthUrl, mobileCallback);
-      if (res.type === 'success' && res.url) {
-        const parsed = parseStudioDeepLink(res.url);
-        let code = parsed?.kind === 'google_oauth' ? parsed.code : '';
-        if (!code) {
-          const match = res.url.match(/[?&]code=([^&]+)/i);
-          if (match?.[1]) code = decodeURIComponent(match[1]);
-        }
-        if (code) {
-          setBusy(true);
-          await signInWithGoogleCode(code);
-        } else {
-          setErrorMessage('Google sign-in did not return an authorization code. Please try again.');
-        }
-      }
-    } catch (err) {
-      setErrorMessage(
-        resolveNetworkErrorMessage(err, 'Unable to complete Google sign-in.')
-      );
-    } finally {
-      setBusy(false);
+      return;
+    }
+    if (onNavigateBack) {
+      onNavigateBack();
+    } else if (onNavigateHome) {
+      onNavigateHome();
     }
   }
 
   async function handleLogin() {
     setErrorMessage(null);
     setSuccessMessage(null);
-
     const parsed = LoginSchema.safeParse({
-      email,
+      email: email.trim(),
       password,
-      totp_code: needsTotp && totpCode.trim() ? totpCode.trim() : undefined,
+      totp_code: needsTotp ? totpCode.trim() : undefined,
     });
-
     if (!parsed.success) {
-      setErrorMessage(
-        parsed.error.issues[0]?.message || 'Enter a valid email and password.'
-      );
+      setErrorMessage(parsed.error.issues[0]?.message || 'Enter a valid email and password.');
       return;
     }
 
@@ -271,16 +266,11 @@ export function AuthScreen({
       if (outcome.requiresTwoFactor) {
         setNeedsTotp(true);
         setSuccessMessage(
-          outcome.message || 'Enter your 6-digit verification code.'
+          outcome.message || 'Enter your 6-digit authenticator code to complete sign in.'
         );
       }
     } catch (err) {
-      setErrorMessage(
-        resolveNetworkErrorMessage(
-          err,
-          'Unable to connect to ICX Studios right now. Please check your internet connection.'
-        )
-      );
+      setErrorMessage(resolveNetworkErrorMessage(err, 'Unable to sign in.'));
     } finally {
       setBusy(false);
     }
@@ -289,585 +279,642 @@ export function AuthScreen({
   async function handleRegister() {
     setErrorMessage(null);
     setSuccessMessage(null);
-
-    const pErr = validatePhoneInput(phone);
-    if (pErr) {
-      setPhoneError(pErr);
-      setErrorMessage(pErr);
+    const cleanPhone = sanitizePhoneDigits(phone);
+    if (!isValidNigerianPhone(cleanPhone)) {
+      setErrorMessage('Enter a valid 11-digit Nigerian phone number (e.g., 0803XXXXXXX).');
       return;
     }
 
-    const candidatePayload = {
-      email,
+    const parsed = RegisterSchema.safeParse({
+      email: email.trim(),
       password,
-      full_name: fullName,
-      phone,
-      role,
-      ...(role === 'photographer'
-        ? {
-            location: location.trim(),
-            specialty,
-            years_experience: Number(yearsExperience) || 0,
-            bio: bio.trim(),
-            portfolio_urls: portfolioUrls,
-          }
-        : {}),
-    };
-
-    const parsed = RegisterSchema.safeParse(candidatePayload);
-
+      full_name: fullName.trim(),
+      phone: cleanPhone,
+      role: 'customer',
+    });
     if (!parsed.success) {
-      setErrorMessage(
-        parsed.error.issues[0]?.message || 'Please complete all required fields.'
-      );
+      setErrorMessage(parsed.error.issues[0]?.message || 'Please check your account details.');
       return;
     }
 
     setBusy(true);
     try {
-      await registerAccount(parsed.data);
+      await registerAccount({
+        email: parsed.data.email,
+        password: parsed.data.password,
+        full_name: parsed.data.full_name,
+        phone: parsed.data.phone,
+        role: 'customer',
+      });
+      setResendSeconds(28);
+      setMode('verify');
     } catch (err) {
-      setErrorMessage(
-        resolveNetworkErrorMessage(err, 'Unable to create your account.')
-      );
+      setErrorMessage(resolveNetworkErrorMessage(err, 'Unable to create account.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleStartGoogleOAuth() {
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    setBusy(true);
+    try {
+      const mobileRedirect = ExpoLinking.createURL('auth/google-callback');
+      const authUrl = `${getApiBaseUrl()}/auth/google?intent=login&mobile_redirect=${encodeURIComponent(
+        mobileRedirect
+      )}`;
+
+      if (Platform.OS === 'web') {
+        await Linking.openURL(`${STUDIO_ENV.webBaseUrl}/auth/login`);
+        return;
+      }
+
+      const result = await WebBrowser.openAuthSessionAsync(authUrl, mobileRedirect);
+      if (result.type === 'success' && result.url) {
+        const errMatch = result.url.match(/[?&]error=([^&#]+)/i);
+        if (errMatch?.[1]) {
+          const code = decodeURIComponent(errMatch[1]);
+          const errMap: Record<string, string> = {
+            admin_oauth_forbidden: 'Admin accounts must sign in with email and password.',
+            account_suspended: 'This account is suspended. Contact studio support.',
+            google_cancelled: 'Google sign-in was cancelled.',
+          };
+          setErrorMessage(
+            errMap[code] || `Google sign-in could not complete (${code}). Please try again.`
+          );
+          return;
+        }
+        const parsed = parseStudioDeepLink(result.url);
+        if (parsed && parsed.kind === 'google_oauth') {
+          await signInWithGoogleCode(parsed.code);
+          return;
+        }
+        setErrorMessage('Google sign-in returned without an authorization code. Please try again.');
+      } else if (result.type === 'cancel' || result.type === 'dismiss') {
+        // Check if OS Linking already completed sign-in in the background
+        await refreshProfile();
+      }
+    } catch (err) {
+      setErrorMessage(resolveNetworkErrorMessage(err, 'Google sign-in failed. Please try again.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleCheckEmailVerified() {
+    setBusy(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      const updated = await refreshProfile();
+      if (updated?.email_verified_at) {
+        setSuccessMessage('Email verified! Opening your workspace...');
+        onVerified?.();
+      } else {
+        setErrorMessage(
+          'Your email is not verified yet. Open your inbox, tap the verification link from ICXORA, then tap this button again.'
+        );
+      }
+    } catch (err) {
+      setErrorMessage(resolveNetworkErrorMessage(err, 'Unable to check verification status.'));
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  async function handleResendVerificationLink() {
+    if (resendSeconds > 0 || busy) return;
+    setBusy(true);
+    setErrorMessage(null);
+    setSuccessMessage(null);
+    try {
+      await mobileApiFetch('/auth/verify-email/resend', {
+        method: 'POST',
+        body: JSON.stringify({ email: email.trim() || undefined }),
+      });
+      setResendSeconds(30);
+      setSuccessMessage('A fresh verification link has been sent to your email.');
+    } catch (err) {
+      setErrorMessage(resolveNetworkErrorMessage(err, 'Unable to resend verification link.'));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleRequestReset() {
-    setErrorMessage(null);
-    setSuccessMessage(null);
     if (!email.trim()) {
       setErrorMessage('Enter your email address first.');
       return;
     }
-
     setBusy(true);
+    setErrorMessage(null);
     try {
-      const res = await mobileApiFetch<{
-        message: string;
-        resetTokenPreview?: string;
-      }>('/auth/password-reset/request', {
+      await mobileApiFetch('/auth/forgot-password', {
         method: 'POST',
-        skipAuth: true,
         body: JSON.stringify({ email: email.trim().toLowerCase() }),
       });
-
       setResetRequested(true);
-      if (res.resetTokenPreview) {
-        setResetToken(res.resetTokenPreview);
-      }
-      setSuccessMessage(res.message);
+      setSuccessMessage('Password reset instructions sent to your email.');
     } catch (err) {
-      setErrorMessage(
-        resolveNetworkErrorMessage(err, 'Could not send password reset email.')
-      );
+      setErrorMessage(resolveNetworkErrorMessage(err, 'Unable to request password reset.'));
     } finally {
       setBusy(false);
     }
   }
 
   async function handleConfirmReset() {
-    setErrorMessage(null);
-    setSuccessMessage(null);
-
+    if (!resetToken.trim() || newPassword.length < 8) {
+      setErrorMessage('Enter your reset code and a new password (at least 8 characters).');
+      return;
+    }
     setBusy(true);
+    setErrorMessage(null);
     try {
-      await mobileApiFetch('/auth/password-reset/confirm', {
+      await mobileApiFetch('/auth/reset-password', {
         method: 'POST',
-        skipAuth: true,
         body: JSON.stringify({
           token: resetToken.trim(),
           new_password: newPassword,
         }),
       });
       setSuccessMessage('Password updated. You can now sign in.');
-      setResetRequested(false);
       setMode('login');
       setPassword('');
     } catch (err) {
-      setErrorMessage(
-        resolveNetworkErrorMessage(err, 'Could not update password.')
-      );
+      setErrorMessage(resolveNetworkErrorMessage(err, 'Unable to reset password.'));
     } finally {
       setBusy(false);
     }
   }
 
-  const serverOrigin = getApiBaseUrl().replace(/\/api\/v1\/?$/, '');
+  const formattedCountdown = `00:${String(resendSeconds).padStart(2, '0')}`;
 
   return (
     <KeyboardAvoidingView
       style={styles.root}
       behavior={Platform.OS === 'ios' ? 'padding' : undefined}
     >
-      {/* Official Studio Header Bar (1:1 with apps/web AppNavbar) */}
-      <View style={styles.headerBar}>
+      {/* Top Bar: Circular Back Button + ICXORA Logo */}
+      <View style={styles.topBar}>
         <Pressable
-          onPress={() => {
-            if (onNavigateHome) {
-              onNavigateHome();
-            } else {
-              setMode('login');
-              setErrorMessage(null);
-              setSuccessMessage(null);
-            }
-          }}
+          accessibilityLabel="Back"
+          onPress={handleBack}
+          style={({ pressed }) => [
+            styles.backCircle,
+            pressed && styles.pressed,
+          ]}
         >
-          <IcxLogoMobile variant="light" />
+          <Text style={styles.backChevron}>‹</Text>
         </Pressable>
 
-        <View style={styles.headerActions}>
-          <Pressable
-            onPress={() => {
-              setMode('login');
-              setErrorMessage(null);
-              setSuccessMessage(null);
-            }}
-            style={[
-              styles.headerBtnOutline,
-              mode === 'login' && styles.headerBtnActive,
-            ]}
-          >
-            <Text
-              style={[
-                styles.headerBtnOutlineText,
-                mode === 'login' && styles.headerBtnActiveText,
-              ]}
-            >
-              Sign In
-            </Text>
-          </Pressable>
-          <Pressable
-            onPress={() => {
-              setMode('register');
-              setErrorMessage(null);
-              setSuccessMessage(null);
-            }}
-            style={[
-              styles.headerBtnSolid,
-              mode === 'register' && styles.headerBtnRegisterActive,
-            ]}
-          >
-            <Text style={styles.headerBtnSolidText}>Create Account</Text>
-          </Pressable>
-        </View>
+        <IcxLogoMobile variant="light" size="sm" />
       </View>
 
       <ScrollView
+        style={styles.scroll}
         contentContainerStyle={styles.scrollContent}
         keyboardShouldPersistTaps="handled"
+        showsVerticalScrollIndicator={false}
       >
-        <Text style={styles.headline}>
-          {mode === 'login'
-            ? 'Sign in to ICX Studios'
-            : mode === 'register'
-              ? 'Create Your ICXORA Account'
-              : 'Reset Your Password'}
-        </Text>
-        <Text style={styles.subhead}>
-          {mode === 'login'
-            ? 'Enter your studio credentials to access your workspace.'
-            : mode === 'register'
-              ? 'Join as a client or apply as a verified partner photographer.'
-              : 'We will send a password reset link to your email address.'}
-        </Text>
+        {errorMessage ? (
+          <View style={styles.errorBox}>
+            <Text style={styles.errorText}>{errorMessage}</Text>
+          </View>
+        ) : null}
 
-        {/* Mode Switcher */}
-        <View style={styles.modeTabs}>
-          {(
-            [
-              { key: 'login', label: 'Sign In' },
-              { key: 'register', label: 'Create Account' },
-              { key: 'reset', label: 'Forgot Password' },
-            ] as const
-          ).map((tab) => (
+        {successMessage ? (
+          <View style={styles.successBox}>
+            <Text style={styles.successText}>{successMessage}</Text>
+          </View>
+        ) : null}
+
+        {/* SCREEN: CONTINUE WITH GOOGLE (node-id=2-33) */}
+        {mode === 'google' ? (
+          <View style={styles.section}>
+            <Text style={styles.eyebrow}>ACCOUNT CONNECTION</Text>
+            <Text style={styles.serifHeading}>{'Continue with\nGoogle'}</Text>
+            <Text style={styles.subtitle}>
+              Choose the account you want to use with ICXORA.
+            </Text>
+
             <Pressable
-              key={tab.key}
-              onPress={() => {
-                setMode(tab.key);
-                setErrorMessage(null);
-                setSuccessMessage(null);
-              }}
-              style={[styles.modeTab, mode === tab.key && styles.modeTabActive]}
+              disabled={busy}
+              onPress={() => void handleStartGoogleOAuth()}
+              style={({ pressed }) => [
+                styles.googleAccountCard,
+                pressed && styles.pressed,
+              ]}
             >
-              <Text
-                style={[
-                  styles.modeTabText,
-                  mode === tab.key && styles.modeTabTextActive,
-                ]}
-              >
-                {tab.label}
+              <View style={styles.googleAvatar}>
+                <Text style={styles.googleAvatarG}>G</Text>
+              </View>
+              <View style={styles.googleAccountMeta}>
+                <Text style={styles.googleAccountTitle}>
+                  {busy ? 'Opening Google...' : 'Continue with Google Account'}
+                </Text>
+                <Text style={styles.googleAccountSub}>
+                  Sign in securely via Google OAuth
+                </Text>
+              </View>
+              <Text style={styles.chevronGold}>›</Text>
+            </Pressable>
+
+            <Text style={styles.legalNote}>
+              Google shares your name and email address, not your password.
+            </Text>
+          </View>
+        ) : null}
+
+        {/* SCREEN: VERIFY YOUR EMAIL VIA LINK */}
+        {mode === 'verify' ? (
+          <View style={styles.section}>
+            <Text style={styles.eyebrow}>ACCOUNT SECURITY</Text>
+            <Text style={styles.serifHeading}>Verify your email</Text>
+            <Text style={styles.subtitle}>
+              We sent a verification link to{' '}
+              {email.trim() || 'your email address'}. Open your inbox and tap the link to activate your account.
+            </Text>
+
+            <View style={styles.verifyLinkCard}>
+              <View style={styles.verifyIconWrap}>
+                <MailEnvelopeIcon />
+              </View>
+              <View style={styles.verifyCardMeta}>
+                <Text style={styles.verifyCardTitle}>Verification link sent</Text>
+                <Text style={styles.verifyCardEmail} numberOfLines={1}>
+                  {email.trim() || 'Check your registered email'}
+                </Text>
+                <Text style={styles.verifyCardHint}>
+                  Tap the button inside the email from ICXORA, then return here and tap below.
+                </Text>
+              </View>
+            </View>
+
+            <Pressable
+              disabled={resendSeconds > 0 || busy}
+              onPress={() => void handleResendVerificationLink()}
+              hitSlop={8}
+            >
+              <Text style={styles.resendText}>
+                {resendSeconds > 0
+                  ? `Didn't receive the link? Resend in ${formattedCountdown}.`
+                  : "Didn't receive the link? Tap to resend."}
               </Text>
             </Pressable>
-          ))}
-        </View>
+          </View>
+        ) : null}
 
-        <ErrorBanner
-          message={errorMessage}
-          onDismiss={() => setErrorMessage(null)}
-        />
-        <SuccessBanner
-          message={successMessage}
-          onDismiss={() => setSuccessMessage(null)}
-        />
+        {/* SCREEN: CREATE AN ACCOUNT (node-id=2-23) */}
+        {mode === 'register' ? (
+          <View style={styles.section}>
+            <Text style={styles.eyebrow}>YOUR STUDIO ACCOUNT</Text>
+            <Text style={styles.serifHeading}>Create an account</Text>
+            <Text style={styles.subtitle}>
+              One account for retouching, bookings and gear.
+            </Text>
 
-        <StudioCard>
-          {mode === 'login' ? (
-            <>
-              <StudioInput
-                label="Email Address"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                autoCorrect={false}
-                placeholder="you@company.com"
-              />
-              <View>
-                <StudioInput
-                  label="Password"
-                  value={password}
-                  onChangeText={setPassword}
-                  secureTextEntry={!showPassword}
-                  placeholder="••••••••••••"
-                />
-                <Pressable
-                  onPress={() => setShowPassword((v) => !v)}
-                  style={styles.eyeToggle}
-                >
-                  <Text style={styles.eyeToggleText}>
-                    {showPassword ? 'Hide' : 'Show'}
-                  </Text>
-                </Pressable>
-              </View>
-
-              {needsTotp ? (
-                <StudioInput
-                  label="6-Digit Authenticator Code (2FA Required)"
-                  value={totpCode}
-                  onChangeText={setTotpCode}
-                  keyboardType="number-pad"
-                  maxLength={6}
-                  placeholder="000000"
-                />
-              ) : null}
-
-              <StudioButton
-                label="Sign In to Studio →"
-                loading={busy}
-                onPress={() => void handleLogin()}
-                style={{ marginTop: 4 }}
-              />
-
-              <View style={styles.dividerRow}>
-                <View style={styles.dividerLine} />
-                <Text style={styles.dividerText}>OR CONTINUE WITH</Text>
-                <View style={styles.dividerLine} />
-              </View>
-
-              <StudioButton
-                label="Continue with Google"
-                variant="outline"
-                onPress={() => void handleGoogleOAuth('login')}
-              />
-            </>
-          ) : null}
-
-          {mode === 'register' ? (
-            <>
-              <View style={styles.roleToggleBar}>
-                {(
-                  [
-                    { id: 'customer', label: 'Client Account' },
-                    { id: 'photographer', label: 'Photographer' },
-                  ] as const
-                ).map((opt) => {
-                  const active = role === opt.id;
-                  return (
-                    <Pressable
-                      key={opt.id}
-                      onPress={() => {
-                        setRole(opt.id);
-                        setErrorMessage(null);
-                      }}
-                      style={[
-                        styles.roleToggleItem,
-                        active &&
-                          (opt.id === 'photographer'
-                            ? styles.roleToggleDark
-                            : styles.roleToggleLight),
-                      ]}
-                    >
-                      <Text
-                        style={[
-                          styles.roleToggleText,
-                          active &&
-                            (opt.id === 'photographer'
-                              ? styles.roleToggleTextLight
-                              : styles.roleToggleTextDark),
-                        ]}
-                      >
-                        {opt.label}
-                      </Text>
-                    </Pressable>
-                  );
-                })}
-              </View>
-
-              {role === 'customer' ? (
-                <>
-                  <StudioButton
-                    label="Sign up with Google"
-                    variant="outline"
-                    onPress={() => void handleGoogleOAuth('register')}
-                  />
-                  <View style={styles.dividerRow}>
-                    <View style={styles.dividerLine} />
-                    <Text style={styles.dividerText}>OR REGISTER WITH EMAIL</Text>
-                    <View style={styles.dividerLine} />
-                  </View>
-                </>
-              ) : null}
-
-              <StudioInput
-                label="Full Name"
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Full name</Text>
+              <TextInput
                 value={fullName}
                 onChangeText={setFullName}
-                placeholder="Firstname Lastname"
+                placeholder="Amara Okafor"
+                placeholderTextColor={OBSIDIAN.textMuted}
+                autoCapitalize="words"
+                style={styles.input}
+                selectionColor={OBSIDIAN.gold}
               />
-              <StudioInput
-                label="Phone Number"
-                value={phone}
-                onChangeText={handlePhoneChange}
-                keyboardType="number-pad"
-                maxLength={11}
-                placeholder="08031234567"
-                hint={phoneError || '11-digit Nigerian number (e.g. 0803XXXXXXX)'}
-              />
-              <StudioInput
-                label="Email Address"
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Email address</Text>
+              <TextInput
                 value={email}
                 onChangeText={setEmail}
+                placeholder="amara@example.com"
+                placeholderTextColor={OBSIDIAN.textMuted}
                 keyboardType="email-address"
                 autoCapitalize="none"
                 autoCorrect={false}
-                placeholder="you@domain.com"
+                style={styles.input}
+                selectionColor={OBSIDIAN.gold}
               />
-              <View>
-                <StudioInput
-                  label="Password"
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Phone number</Text>
+              <TextInput
+                value={phone}
+                onChangeText={(val) => setPhone(sanitizePhoneDigits(val))}
+                placeholder="0803 000 0000"
+                placeholderTextColor={OBSIDIAN.textMuted}
+                keyboardType="phone-pad"
+                maxLength={11}
+                style={styles.input}
+                selectionColor={OBSIDIAN.gold}
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Password</Text>
+              <View style={styles.passwordWrap}>
+                <TextInput
                   value={password}
                   onChangeText={setPassword}
+                  placeholder="At least 8 characters"
+                  placeholderTextColor={OBSIDIAN.textMuted}
                   secureTextEntry={!showPassword}
-                  placeholder="Min 8 chars, 1 upper, 1 number"
+                  autoCapitalize="none"
+                  style={styles.passwordInput}
+                  selectionColor={OBSIDIAN.gold}
                 />
                 <Pressable
-                  onPress={() => setShowPassword((v) => !v)}
-                  style={styles.eyeToggle}
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  style={styles.eyeButton}
+                  hitSlop={8}
                 >
-                  <Text style={styles.eyeToggleText}>
-                    {showPassword ? 'Hide' : 'Show'}
-                  </Text>
+                  <EyeIcon visible={showPassword} />
                 </Pressable>
               </View>
+            </View>
 
-              {role === 'photographer' ? (
-                <View style={styles.photogSection}>
-                  <View style={styles.photogHeader}>
-                    <Text style={styles.photogSectionTitle}>
-                      Photographer Application &amp; Proof of Work
-                    </Text>
-                    <StudioBadge label="Admin Review Required" tone="warning" />
-                  </View>
+            <Text style={styles.legalNote}>
+              By continuing, you agree to the Terms of Service and Privacy Policy.
+            </Text>
 
-                  <StudioInput
-                    label="City / Location"
-                    value={location}
-                    onChangeText={setLocation}
-                    placeholder="Lagos, Nigeria"
-                  />
-
-                  <Text style={styles.fieldLabel}>Specialty</Text>
-                  <View style={styles.specialtyGrid}>
-                    {SPECIALTY_OPTIONS.map((item) => {
-                      const active = specialty === item;
-                      return (
-                        <Pressable
-                          key={item}
-                          onPress={() => setSpecialty(item)}
-                          style={[
-                            styles.specialtyPill,
-                            active && styles.specialtyPillActive,
-                          ]}
-                        >
-                          <Text
-                            style={[
-                              styles.specialtyPillText,
-                              active && styles.specialtyPillTextActive,
-                            ]}
-                          >
-                            {item}
-                          </Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
-
-                  <StudioInput
-                    label="Years of Experience"
-                    value={yearsExperience}
-                    onChangeText={setYearsExperience}
-                    keyboardType="number-pad"
-                    placeholder="3"
-                  />
-
-                  <StudioInput
-                    label="Professional Bio (Min 20 characters)"
-                    multiline
-                    value={bio}
-                    onChangeText={setBio}
-                    placeholder="Describe your photography background, studio equipment, and notable shoots..."
-                  />
-
-                  <View style={styles.proofBox}>
-                    <View style={styles.proofHeaderRow}>
-                      <Text style={styles.fieldLabel}>
-                        Proof-of-Work Portfolio ({portfolioUrls.length}/10 — Min 3 Required)
-                      </Text>
-                    </View>
-                    <StudioButton
-                      label={
-                        uploadingProof
-                          ? 'Uploading Portfolio Images...'
-                          : 'Upload Proof-of-Work Images (3–10)'
-                      }
-                      variant="outline"
-                      small
-                      loading={uploadingProof}
-                      onPress={() => void handlePickProofImages()}
-                    />
-                    {portfolioUrls.length > 0 ? (
-                      <View style={styles.proofThumbGrid}>
-                        {portfolioUrls.map((url, idx) => {
-                          const resolvedUri = url.startsWith('http')
-                            ? url
-                            : `${serverOrigin}${url}`;
-                          return (
-                            <View key={`${url}-${idx}`} style={styles.proofThumbWrap}>
-                              <Image
-                                source={{ uri: resolvedUri }}
-                                style={styles.proofThumb}
-                                resizeMode="cover"
-                              />
-                              <Pressable
-                                onPress={() =>
-                                  setPortfolioUrls((prev) =>
-                                    prev.filter((_, i) => i !== idx)
-                                  )
-                                }
-                                style={styles.proofRemoveBtn}
-                              >
-                                <Text style={styles.proofRemoveText}>×</Text>
-                              </Pressable>
-                            </View>
-                          );
-                        })}
-                      </View>
-                    ) : null}
-                  </View>
-                </View>
-              ) : null}
-
-              <StudioButton
-                label={
-                  role === 'photographer'
-                    ? 'Submit Photographer Application →'
-                    : 'Create Account →'
-                }
-                loading={busy}
-                onPress={() => void handleRegister()}
-              />
-            </>
-          ) : null}
-
-          {mode === 'reset' ? (
-            <>
-              <StudioInput
-                label="Email Address"
-                value={email}
-                onChangeText={setEmail}
-                keyboardType="email-address"
-                autoCapitalize="none"
-                placeholder="you@company.com"
-              />
-              {!resetRequested ? (
-                <StudioButton
-                  label="Send Reset Link"
-                  loading={busy}
-                  onPress={() => void handleRequestReset()}
-                />
-              ) : (
-                <>
-                  <StudioInput
-                    label="Reset Code"
-                    value={resetToken}
-                    onChangeText={setResetToken}
-                    autoCapitalize="none"
-                    placeholder="Enter code from your email"
-                  />
-                  <StudioInput
-                    label="New Password"
-                    value={newPassword}
-                    onChangeText={setNewPassword}
-                    secureTextEntry={!showPassword}
-                    placeholder="At least 8 characters"
-                  />
-                  <StudioButton
-                    label="Save New Password"
-                    loading={busy}
-                    onPress={() => void handleConfirmReset()}
-                  />
-                </>
-              )}
-            </>
-          ) : null}
-        </StudioCard>
-
-        {/* Official Footer matching apps/web AppFooter (3ea91b1) */}
-        <View style={styles.footerInfo}>
-          <Text style={styles.footerTagline}>
-            Professional photo editing, trusted photographers, and camera &amp; lighting
-            rentals in Lagos and Abuja.
-          </Text>
-          <Text style={styles.footerContact}>
-            Victoria Island &amp; Lekki Phase 1, Lagos • Maitama, Abuja
-          </Text>
-          <Text style={styles.footerContact}>
-            +234 (0) 801 000 0001 • support@icxora.com
-          </Text>
-          <View style={styles.legalLinksRow}>
             <Pressable
-              onPress={() => void Linking.openURL(`${STUDIO_ENV.webBaseUrl}/privacy`)}
+              onPress={() => {
+                setErrorMessage(null);
+                setSuccessMessage(null);
+                setMode('login');
+              }}
+              style={({ pressed }) => [
+                styles.switchCard,
+                pressed && styles.pressed,
+              ]}
             >
-              <Text style={styles.legalLink}>Privacy Policy</Text>
-            </Pressable>
-            <Text style={styles.legalDot}>•</Text>
-            <Pressable
-              onPress={() => void Linking.openURL(`${STUDIO_ENV.webBaseUrl}/terms`)}
-            >
-              <Text style={styles.legalLink}>Terms of Service</Text>
-            </Pressable>
-            <Text style={styles.legalDot}>•</Text>
-            <Pressable
-              onPress={() => void Linking.openURL(`${STUDIO_ENV.webBaseUrl}/support`)}
-            >
-              <Text style={styles.legalLink}>Support Desk</Text>
+              <View>
+                <Text style={styles.switchTitle}>Already have an account?</Text>
+                <Text style={styles.switchSub}>Sign in</Text>
+              </View>
+              <Text style={styles.chevronGold}>›</Text>
             </Pressable>
           </View>
-        </View>
+        ) : null}
+
+        {/* SCREEN: SIGN IN */}
+        {mode === 'login' ? (
+          <View style={styles.section}>
+            <Text style={styles.eyebrow}>YOUR STUDIO ACCOUNT</Text>
+            <Text style={styles.serifHeading}>Sign in</Text>
+            <Text style={styles.subtitle}>
+              One account for retouching, bookings and gear.
+            </Text>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Email address</Text>
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder="amara@example.com"
+                placeholderTextColor={OBSIDIAN.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                autoCorrect={false}
+                style={styles.input}
+                selectionColor={OBSIDIAN.gold}
+              />
+            </View>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Password</Text>
+              <View style={styles.passwordWrap}>
+                <TextInput
+                  value={password}
+                  onChangeText={setPassword}
+                  placeholder="Enter your password"
+                  placeholderTextColor={OBSIDIAN.textMuted}
+                  secureTextEntry={!showPassword}
+                  autoCapitalize="none"
+                  style={styles.passwordInput}
+                  selectionColor={OBSIDIAN.gold}
+                />
+                <Pressable
+                  accessibilityLabel={showPassword ? 'Hide password' : 'Show password'}
+                  onPress={() => setShowPassword((prev) => !prev)}
+                  style={styles.eyeButton}
+                  hitSlop={8}
+                >
+                  <EyeIcon visible={showPassword} />
+                </Pressable>
+              </View>
+            </View>
+
+            {needsTotp ? (
+              <View style={styles.fieldGroup}>
+                <Text style={styles.fieldLabel}>Two-factor code</Text>
+                <TextInput
+                  value={totpCode}
+                  onChangeText={setTotpCode}
+                  placeholder="6-digit code"
+                  placeholderTextColor={OBSIDIAN.textMuted}
+                  keyboardType="number-pad"
+                  maxLength={6}
+                  style={styles.input}
+                  selectionColor={OBSIDIAN.gold}
+                />
+              </View>
+            ) : null}
+
+            <Pressable
+              onPress={() => {
+                setErrorMessage(null);
+                setMode('reset');
+              }}
+              hitSlop={8}
+            >
+              <Text style={styles.forgotLink}>Forgot password?</Text>
+            </Pressable>
+
+            <Pressable
+              onPress={() => {
+                setErrorMessage(null);
+                setSuccessMessage(null);
+                setMode('register');
+              }}
+              style={({ pressed }) => [
+                styles.switchCard,
+                pressed && styles.pressed,
+              ]}
+            >
+              <View>
+                <Text style={styles.switchTitle}>New to ICXORA?</Text>
+                <Text style={styles.switchSub}>Create an account</Text>
+              </View>
+              <Text style={styles.chevronGold}>›</Text>
+            </Pressable>
+          </View>
+        ) : null}
+
+        {/* SCREEN: RESET PASSWORD */}
+        {mode === 'reset' ? (
+          <View style={styles.section}>
+            <Text style={styles.eyebrow}>ACCOUNT SECURITY</Text>
+            <Text style={styles.serifHeading}>Reset password</Text>
+            <Text style={styles.subtitle}>
+              Enter your email address to receive a password reset link.
+            </Text>
+
+            <View style={styles.fieldGroup}>
+              <Text style={styles.fieldLabel}>Email address</Text>
+              <TextInput
+                value={email}
+                onChangeText={setEmail}
+                placeholder="amara@example.com"
+                placeholderTextColor={OBSIDIAN.textMuted}
+                keyboardType="email-address"
+                autoCapitalize="none"
+                style={styles.input}
+                selectionColor={OBSIDIAN.gold}
+              />
+            </View>
+
+            {resetRequested ? (
+              <>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>Reset token</Text>
+                  <TextInput
+                    value={resetToken}
+                    onChangeText={setResetToken}
+                    placeholder="Paste reset token"
+                    placeholderTextColor={OBSIDIAN.textMuted}
+                    autoCapitalize="none"
+                    style={styles.input}
+                    selectionColor={OBSIDIAN.gold}
+                  />
+                </View>
+                <View style={styles.fieldGroup}>
+                  <Text style={styles.fieldLabel}>New password</Text>
+                  <View style={styles.passwordWrap}>
+                    <TextInput
+                      value={newPassword}
+                      onChangeText={setNewPassword}
+                      placeholder="At least 8 characters"
+                      placeholderTextColor={OBSIDIAN.textMuted}
+                      secureTextEntry={!showNewPassword}
+                      autoCapitalize="none"
+                      style={styles.passwordInput}
+                      selectionColor={OBSIDIAN.gold}
+                    />
+                    <Pressable
+                      accessibilityLabel={showNewPassword ? 'Hide password' : 'Show password'}
+                      onPress={() => setShowNewPassword((prev) => !prev)}
+                      style={styles.eyeButton}
+                      hitSlop={8}
+                    >
+                      <EyeIcon visible={showNewPassword} />
+                    </Pressable>
+                  </View>
+                </View>
+              </>
+            ) : null}
+          </View>
+        ) : null}
       </ScrollView>
+
+      {/* Bottom Action Dock */}
+      {mode === 'register' || mode === 'login' ? (
+        <View style={styles.bottomFooter}>
+          <Pressable
+            disabled={busy}
+            onPress={() => void (mode === 'register' ? handleRegister() : handleLogin())}
+            style={({ pressed }) => [
+              styles.goldButton,
+              (pressed || busy) && styles.pressed,
+            ]}
+          >
+            <Text style={styles.goldButtonText}>
+              {busy
+                ? 'Please wait...'
+                : mode === 'register'
+                  ? 'Create account  →'
+                  : 'Sign in  →'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            disabled={busy}
+            onPress={() => {
+              setErrorMessage(null);
+              setMode('google');
+            }}
+            style={({ pressed }) => [
+              styles.secondaryButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.googleBadgeG}>G</Text>
+            <Text style={styles.secondaryButtonText}>Continue with Google</Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {mode === 'verify' ? (
+        <View style={styles.bottomFooter}>
+          <Pressable
+            disabled={busy}
+            onPress={() => void handleCheckEmailVerified()}
+            style={({ pressed }) => [
+              styles.goldButton,
+              (pressed || busy) && styles.pressed,
+            ]}
+          >
+            <Text style={styles.goldButtonText}>
+              {busy ? 'Checking...' : "I've verified my email  →"}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            disabled={resendSeconds > 0 || busy}
+            onPress={() => void handleResendVerificationLink()}
+            style={({ pressed }) => [
+              styles.secondaryButton,
+              (pressed || resendSeconds > 0 || busy) && styles.pressed,
+            ]}
+          >
+            <Text style={styles.secondaryButtonText}>
+              {resendSeconds > 0
+                ? `Resend verification link (${formattedCountdown})`
+                : 'Resend verification link'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
+
+      {mode === 'reset' ? (
+        <View style={styles.bottomFooter}>
+          <Pressable
+            disabled={busy}
+            onPress={() =>
+              void (resetRequested ? handleConfirmReset() : handleRequestReset())
+            }
+            style={({ pressed }) => [
+              styles.goldButton,
+              (pressed || busy) && styles.pressed,
+            ]}
+          >
+            <Text style={styles.goldButtonText}>
+              {busy
+                ? 'Please wait...'
+                : resetRequested
+                  ? 'Update password  →'
+                  : 'Send reset link  →'}
+            </Text>
+          </Pressable>
+        </View>
+      ) : null}
     </KeyboardAvoidingView>
   );
 }
@@ -875,296 +922,295 @@ export function AuthScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: ICX_COLORS.deepSlate,
+    backgroundColor: OBSIDIAN.bg,
   },
-  headerBar: {
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 18,
-    paddingVertical: 11,
-    backgroundColor: '#09090B',
-    borderBottomWidth: 1,
-    borderBottomColor: '#27272A',
-  },
-  headerActions: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  headerBtnOutline: {
-    borderWidth: 1,
-    borderColor: '#3F3F46',
-    backgroundColor: '#18181B',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  headerBtnActive: {
-    borderColor: '#FFFFFF',
-    backgroundColor: '#FFFFFF',
-  },
-  headerBtnOutlineText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  headerBtnActiveText: {
-    color: '#09090B',
-  },
-  headerBtnSolid: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  headerBtnRegisterActive: {
-    backgroundColor: '#E4E4E7',
-  },
-  headerBtnSolidText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#09090B',
-  },
-  scrollContent: {
-    padding: 20,
-    paddingBottom: 48,
-  },
-  headline: {
-    fontSize: 23,
-    fontWeight: '900',
-    color: ICX_COLORS.warmSand,
-    letterSpacing: -0.4,
-  },
-  subhead: {
-    fontSize: 13,
-    color: ICX_COLORS.sandMuted,
-    marginTop: 4,
-    marginBottom: 18,
-    lineHeight: 19,
-  },
-  modeTabs: {
-    flexDirection: 'row',
-    backgroundColor: '#F4F4F5',
-    borderRadius: 12,
-    padding: 4,
-    marginBottom: 16,
-  },
-  modeTab: {
-    flex: 1,
-    paddingVertical: 9,
-    borderRadius: 9,
-    alignItems: 'center',
-  },
-  modeTabActive: {
-    backgroundColor: '#FFFFFF',
-    shadowColor: '#000',
-    shadowOpacity: 0.06,
-    shadowRadius: 3,
-    elevation: 1,
-  },
-  modeTabText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#71717A',
-  },
-  modeTabTextActive: {
-    color: '#09090B',
-  },
-  eyeToggle: {
-    position: 'absolute',
-    right: 12,
-    top: 32,
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  eyeToggleText: {
-    fontSize: 11.5,
-    fontWeight: '800',
-    color: '#52525B',
-  },
-  dividerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    marginVertical: 14,
-  },
-  dividerLine: {
-    flex: 1,
-    height: 1,
-    backgroundColor: '#E4E4E7',
-  },
-  dividerText: {
-    fontSize: 10,
-    fontWeight: '800',
-    color: '#A1A1AA',
-    marginHorizontal: 10,
-    letterSpacing: 0.8,
-  },
-  roleToggleBar: {
-    flexDirection: 'row',
-    backgroundColor: '#F4F4F5',
-    borderRadius: 14,
-    padding: 4,
-    gap: 6,
-    marginBottom: 16,
-  },
-  roleToggleItem: {
-    flex: 1,
-    paddingVertical: 10,
-    borderRadius: 10,
-    alignItems: 'center',
-  },
-  roleToggleLight: {
-    backgroundColor: '#FFFFFF',
-  },
-  roleToggleDark: {
-    backgroundColor: '#09090B',
-  },
-  roleToggleText: {
-    fontSize: 12,
-    fontWeight: '800',
-    color: '#52525B',
-  },
-  roleToggleTextDark: {
-    color: '#09090B',
-  },
-  roleToggleTextLight: {
-    color: '#FFFFFF',
-  },
-  photogSection: {
-    borderTopWidth: 1,
-    borderTopColor: '#E4E4E7',
+    paddingHorizontal: 20,
     paddingTop: 14,
-    marginTop: 6,
-    marginBottom: 12,
+    paddingBottom: 12,
   },
-  photogHeader: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 12,
-  },
-  photogSectionTitle: {
-    fontSize: 13.5,
-    fontWeight: '900',
-    color: '#09090B',
-  },
-  fieldLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: '#09090B',
-    marginBottom: 6,
-  },
-  specialtyGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 6,
-    marginBottom: 14,
-  },
-  specialtyPill: {
+  backCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: OBSIDIAN.surfaceElevated,
     borderWidth: 1,
-    borderColor: '#D4D4D8',
-    backgroundColor: '#FAFAFA',
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  specialtyPillActive: {
-    borderColor: '#09090B',
-    backgroundColor: '#09090B',
-  },
-  specialtyPillText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#27272A',
-  },
-  specialtyPillTextActive: {
-    color: '#FFFFFF',
-  },
-  proofBox: {
-    backgroundColor: '#FAFAFA',
-    borderWidth: 1,
-    borderColor: '#E4E4E7',
-    borderRadius: 14,
-    padding: 12,
-    marginTop: 4,
-  },
-  proofHeaderRow: {
-    marginBottom: 6,
-  },
-  proofThumbGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8,
-    marginTop: 12,
-  },
-  proofThumbWrap: {
-    width: 68,
-    height: 68,
-    borderRadius: 10,
-    overflow: 'hidden',
-    position: 'relative',
-    borderWidth: 1,
-    borderColor: '#D4D4D8',
-  },
-  proofThumb: {
-    width: '100%',
-    height: '100%',
-  },
-  proofRemoveBtn: {
-    position: 'absolute',
-    top: 3,
-    right: 3,
-    width: 20,
-    height: 20,
-    borderRadius: 10,
-    backgroundColor: 'rgba(9,9,11,0.85)',
+    borderColor: OBSIDIAN.border,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  proofRemoveText: {
-    color: '#FFFFFF',
-    fontSize: 13,
-    fontWeight: '900',
-    lineHeight: 15,
+  backChevron: {
+    color: OBSIDIAN.gold,
+    fontSize: 22,
+    lineHeight: 24,
+    marginTop: -2,
   },
-  footerInfo: {
-    marginTop: 28,
-    paddingTop: 18,
-    borderTopWidth: 1,
-    borderTopColor: '#E4E4E7',
-    alignItems: 'center',
-    gap: 4,
+  scroll: {
+    flex: 1,
   },
-  footerTagline: {
-    fontSize: 11.5,
-    color: '#52525B',
-    textAlign: 'center',
-    lineHeight: 17,
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 8,
+    paddingBottom: 28,
+  },
+  section: {
+    gap: 14,
+  },
+  eyebrow: {
+    color: OBSIDIAN.gold,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.5,
+  },
+  serifHeading: {
+    fontFamily: SERIF_FONT,
+    color: OBSIDIAN.textPrimary,
+    fontSize: 36,
+    lineHeight: 40,
+    fontWeight: '400',
+  },
+  subtitle: {
+    color: OBSIDIAN.textSecondary,
+    fontSize: 15,
+    lineHeight: 22,
     marginBottom: 4,
   },
-  footerContact: {
-    fontSize: 11,
-    color: '#71717A',
-    textAlign: 'center',
-    lineHeight: 16,
+  fieldGroup: {
+    gap: 7,
   },
-  legalLinksRow: {
+  fieldLabel: {
+    color: OBSIDIAN.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  input: {
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: OBSIDIAN.surface,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
+    paddingHorizontal: 14,
+    color: OBSIDIAN.textPrimary,
+    fontSize: 15,
+  },
+  passwordWrap: {
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: OBSIDIAN.surface,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 8,
-    marginTop: 6,
+    paddingLeft: 14,
+    paddingRight: 6,
   },
-  legalLink: {
-    fontSize: 11,
+  passwordInput: {
+    flex: 1,
+    height: '100%',
+    color: OBSIDIAN.textPrimary,
+    fontSize: 15,
+  },
+  eyeButton: {
+    width: 38,
+    height: 38,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  legalNote: {
+    color: OBSIDIAN.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 2,
+  },
+  forgotLink: {
+    color: OBSIDIAN.gold,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  switchCard: {
+    marginTop: 4,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: OBSIDIAN.surface,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
+    borderRadius: 14,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+  },
+  switchTitle: {
+    color: OBSIDIAN.textPrimary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  switchSub: {
+    color: OBSIDIAN.textSecondary,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  chevronGold: {
+    color: OBSIDIAN.gold,
+    fontSize: 22,
+    lineHeight: 22,
+  },
+  googleAccountCard: {
+    marginTop: 8,
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+    backgroundColor: OBSIDIAN.surface,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
+    borderRadius: 14,
+    padding: 14,
+  },
+  googleAvatar: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: OBSIDIAN.surfaceElevated,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  googleAvatarG: {
+    color: OBSIDIAN.gold,
+    fontSize: 20,
     fontWeight: '700',
-    color: '#27272A',
-    textDecorationLine: 'underline',
   },
-  legalDot: {
-    fontSize: 11,
-    color: '#A1A1AA',
+  googleAccountMeta: {
+    flex: 1,
+  },
+  googleAccountTitle: {
+    color: OBSIDIAN.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  googleAccountSub: {
+    color: OBSIDIAN.textSecondary,
+    fontSize: 13,
+    marginTop: 2,
+  },
+  verifyLinkCard: {
+    marginTop: 6,
+    flexDirection: 'row',
+    alignItems: 'flex-start',
+    gap: 14,
+    backgroundColor: OBSIDIAN.surface,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
+    borderRadius: 16,
+    padding: 16,
+  },
+  verifyIconWrap: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: OBSIDIAN.goldBgTint,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.goldBorderTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  verifyCardMeta: {
+    flex: 1,
+    gap: 4,
+  },
+  verifyCardTitle: {
+    color: OBSIDIAN.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  verifyCardEmail: {
+    color: OBSIDIAN.gold,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  verifyCardHint: {
+    color: OBSIDIAN.textSecondary,
+    fontSize: 13,
+    lineHeight: 19,
+    marginTop: 4,
+  },
+  resendText: {
+    color: OBSIDIAN.textSecondary,
+    fontSize: 13,
+    marginTop: 4,
+  },
+  errorBox: {
+    backgroundColor: OBSIDIAN.badgeDangerBg,
+    borderWidth: 1,
+    borderColor: '#4A2B27',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+  },
+  errorText: {
+    color: OBSIDIAN.badgeDangerText,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  successBox: {
+    backgroundColor: OBSIDIAN.badgeSuccessBg,
+    borderWidth: 1,
+    borderColor: '#304230',
+    borderRadius: 12,
+    padding: 12,
+    marginBottom: 14,
+  },
+  successText: {
+    color: OBSIDIAN.badgeSuccessText,
+    fontSize: 13,
+    lineHeight: 18,
+  },
+  bottomFooter: {
+    borderTopWidth: 1,
+    borderTopColor: OBSIDIAN.borderSoft,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 16,
+    gap: 10,
+    backgroundColor: OBSIDIAN.bg,
+  },
+  goldButton: {
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: OBSIDIAN.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goldButtonText: {
+    color: '#110F0D',
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  secondaryButton: {
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: OBSIDIAN.surface,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 10,
+  },
+  googleBadgeG: {
+    color: OBSIDIAN.gold,
+    fontSize: 15,
+    fontWeight: '800',
+  },
+  secondaryButtonText: {
+    color: OBSIDIAN.textPrimary,
+    fontSize: 14,
+    fontWeight: '600',
+  },
+  pressed: {
+    opacity: 0.84,
   },
 });

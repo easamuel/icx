@@ -58,7 +58,7 @@ export function WebOnlyRoleNoticeScreen() {
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: ICX_COLORS.deepSlate,
+    backgroundColor: '#110F0D',
   },
   headerBar: {
     flexDirection: 'row',
@@ -78,17 +78,17 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 19,
     fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
     marginTop: 12,
   },
   desc: {
     fontSize: 13,
-    color: ICX_COLORS.sandMuted,
+    color: '#9E978E',
     lineHeight: 19,
     marginTop: 6,
   },
   urlBox: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: '#1B1815',
     borderRadius: 10,
     padding: 12,
     marginTop: 14,
@@ -96,13 +96,13 @@ const styles = StyleSheet.create({
   urlLabel: {
     fontSize: 9.5,
     fontWeight: '800',
-    color: '#71717A',
+    color: '#9E978E',
     letterSpacing: 1,
   },
   urlValue: {
     fontSize: 12.5,
     fontWeight: '700',
-    color: '#09090B',
+    color: '#F5F2EC',
     marginTop: 3,
   },
 });

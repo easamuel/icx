@@ -1072,7 +1072,7 @@ export function PhotographerWorkspaceScreen({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: ICX_COLORS.deepSlate,
+    backgroundColor: '#110F0D',
   },
   header: {
     flexDirection: 'row',
@@ -1117,20 +1117,20 @@ const styles = StyleSheet.create({
   pipelineEyebrow: {
     fontSize: 10,
     fontWeight: '800',
-    color: '#71717A',
+    color: '#9E978E',
     letterSpacing: 1,
   },
   pipelineTitle: {
     fontSize: 18,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
     marginTop: 4,
     marginBottom: 14,
   },
   pipelineStepBox: {
     borderWidth: 1,
-    borderColor: '#E4E4E7',
-    backgroundColor: '#FAFAFA',
+    borderColor: '#2D2823',
+    backgroundColor: '#1B1815',
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
@@ -1143,18 +1143,18 @@ const styles = StyleSheet.create({
   ledgerLabel: {
     fontSize: 9.5,
     fontWeight: '800',
-    color: '#71717A',
+    color: '#9E978E',
     letterSpacing: 0.8,
   },
   ledgerValue: {
     fontSize: 17,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
     marginTop: 4,
   },
   modeSwitchRow: {
     flexDirection: 'row',
-    backgroundColor: '#F4F4F5',
+    backgroundColor: '#1B1815',
     borderRadius: 12,
     padding: 4,
     marginBottom: 14,
@@ -1166,21 +1166,21 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   modeSwitchBtnActive: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#110F0D',
   },
   modeSwitchText: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#71717A',
+    color: '#9E978E',
   },
   modeSwitchTextActive: {
-    color: '#09090B',
+    color: '#F5F2EC',
     fontWeight: '800',
   },
   fieldLabel: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#09090B',
+    color: '#F5F2EC',
     marginBottom: 8,
     marginTop: 4,
   },
@@ -1192,8 +1192,8 @@ const styles = StyleSheet.create({
   },
   pillChip: {
     borderWidth: 1,
-    borderColor: '#D4D4D8',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#2D2823',
+    backgroundColor: '#110F0D',
     borderRadius: 999,
     paddingHorizontal: 11,
     paddingVertical: 6,
@@ -1205,7 +1205,7 @@ const styles = StyleSheet.create({
   pillChipText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#27272A',
+    color: '#E5DFD6',
   },
   pillChipTextActive: {
     color: '#FFFFFF',
@@ -1228,7 +1228,7 @@ const styles = StyleSheet.create({
     overflow: 'hidden',
     position: 'relative',
     borderWidth: 1,
-    borderColor: '#D4D4D8',
+    borderColor: '#2D2823',
   },
   portfolioThumb: {
     width: '100%',
@@ -1258,9 +1258,9 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#1B1815',
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: '#2D2823',
     borderRadius: 12,
     padding: 10,
     marginBottom: 8,
@@ -1274,12 +1274,12 @@ const styles = StyleSheet.create({
   cardTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
     flex: 1,
   },
   meta: {
     fontSize: 12,
-    color: ICX_COLORS.sandMuted,
+    color: '#9E978E',
     marginTop: 4,
     lineHeight: 17,
   },
@@ -1290,7 +1290,7 @@ const styles = StyleSheet.create({
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#110F0D',
     borderTopWidth: 1,
     borderTopColor: ICX_COLORS.slateBorder,
     paddingVertical: 8,
@@ -1311,7 +1311,7 @@ const styles = StyleSheet.create({
   tabText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#71717A',
+    color: '#9E978E',
   },
   tabTextActive: {
     color: '#FFFFFF',

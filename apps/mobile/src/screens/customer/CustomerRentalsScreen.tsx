@@ -510,7 +510,7 @@ const styles = StyleSheet.create({
   backText: {
     fontSize: 13,
     fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
   },
   gearRow: {
     flexDirection: 'row',
@@ -539,17 +539,17 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15,
     fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
     flex: 1,
   },
   subHeading: {
     fontSize: 14,
     fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
   },
   meta: {
     fontSize: 12,
-    color: ICX_COLORS.sandMuted,
+    color: '#9E978E',
     marginTop: 3,
     lineHeight: 17,
   },
@@ -562,15 +562,15 @@ const styles = StyleSheet.create({
   dayChip: {
     width: '31%',
     borderWidth: 1,
-    borderColor: '#E4E4E7',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#2D2823',
+    backgroundColor: '#110F0D',
     borderRadius: 10,
     paddingVertical: 8,
     paddingHorizontal: 6,
     alignItems: 'center',
   },
   dayChipSoldOut: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: '#1B1815',
     opacity: 0.65,
   },
   dayChipSelected: {
@@ -580,7 +580,7 @@ const styles = StyleSheet.create({
   dayText: {
     fontSize: 11.5,
     fontWeight: '800',
-    color: '#09090B',
+    color: '#F5F2EC',
   },
   dayUnits: {
     fontSize: 10,
@@ -592,22 +592,22 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#110F0D',
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: '#2D2823',
     borderRadius: 12,
     padding: 12,
     marginBottom: 14,
   },
   estLabel: {
     fontSize: 11,
-    color: '#52525B',
+    color: '#9E978E',
     fontWeight: '600',
   },
   estTotal: {
     fontSize: 17,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
     marginTop: 2,
   },
   holdStrip: {
@@ -617,7 +617,7 @@ const styles = StyleSheet.create({
     marginTop: 12,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: '#E4E4E7',
+    borderTopColor: '#24201C',
   },
   holdTimer: {
     fontSize: 12,

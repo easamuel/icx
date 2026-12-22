@@ -1,296 +1,115 @@
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
-  ActivityIndicator,
-  AppState,
-  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
-import {
-  isValidNigerianPhone,
-  normalizeNigerianPhone,
-  type PublicUserProfile,
-} from '@icx/shared-types';
-import { ICX_COLORS } from '@icx/ui-core';
-import {
-  ErrorBanner,
-  SectionHeader,
-  StudioBadge,
-  StudioButton,
-  StudioCard,
-  StudioInput,
-  SuccessBanner,
-} from '../../components/common/StudioPrimitives';
-import { STUDIO_ENV } from '../../config/env';
+import { normalizeNigerianPhone } from '@icx/shared-types';
+import { IcxLogoMobile } from '../../components/brand/IcxLogoMobile';
 import { mobileApiFetch } from '../../lib/apiClient';
 import { useAuth } from '../../state/AuthContext';
+import { OBSIDIAN, SERIF_FONT } from '../../theme/obsidianTheme';
 
 interface AccountSecurityScreenProps {
   initialVerifyToken?: string | null;
   onClearInitialVerifyToken?: () => void;
   autoRedirectOnConfirm?: boolean;
   onContinueToWorkspace?: () => void;
+  onOpenOrders?: () => void;
+  onOpenPhotographers?: () => void;
+  onOpenRentals?: () => void;
 }
 
-function sanitizePhoneDigits(raw: string): string {
-  return normalizeNigerianPhone(raw).replace(/\D/g, '').slice(0, 11);
-}
+type AccountView = 'menu' | 'profile' | 'security';
 
-/**
- * Synchronized 1:1 with apps/web/src/app/account/security/page.tsx (commit 3ea91b1):
- * - Real-time cross-device email confirmation + automatic ?verify=<token> verification
- * - Section 1: Profile Information (PATCH /auth/profile with 11-digit Nigerian phone validation)
- * - Section 2: Change Password (POST /auth/change-password)
- * - Legal & Support Desk links (Privacy Policy, Terms of Service, Support & Account Deletion Request)
- */
 export function AccountSecurityScreen({
   initialVerifyToken,
   onClearInitialVerifyToken,
-  autoRedirectOnConfirm = false,
   onContinueToWorkspace,
+  onOpenOrders,
+  onOpenPhotographers,
+  onOpenRentals,
 }: AccountSecurityScreenProps = {}) {
-  const {
-    user,
-    refreshProfile,
-    syncUserProfile,
-    signOut,
-  } = useAuth();
+  const { user, signOut, refreshProfile, syncUserProfile } = useAuth();
+  const [view, setView] = useState<AccountView>('menu');
 
-  const [verifyingLink, setVerifyingLink] = useState(false);
-  const [verifiedSuccess, setVerifiedSuccess] = useState(
-    Boolean(user?.email_verified_at)
-  );
-  const [resending, setResending] = useState(false);
-  const [notice, setNotice] = useState<string | null>(null);
-  const [errorMsg, setErrorMsg] = useState<string | null>(null);
-
-  // Profile Editor State (PATCH /auth/profile)
+  // Profile fields
   const [fullName, setFullName] = useState(user?.full_name || '');
   const [phone, setPhone] = useState(user?.phone || '');
-  const [savingProfile, setSavingProfile] = useState(false);
 
-  // Password Change State (POST /auth/change-password)
+  // Password change fields
   const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
-  const [confirmPassword, setConfirmPassword] = useState('');
-  const [changingPassword, setChangingPassword] = useState(false);
+  const [showPasswords, setShowPasswords] = useState(false);
+
+  const [busy, setBusy] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
   useEffect(() => {
-    if (user) {
-      setFullName((prev) => prev || user.full_name || '');
-      setPhone((prev) => prev || user.phone || '');
-      if (user.email_verified_at) {
-        setVerifiedSuccess(true);
-      }
-    }
-  }, [user]);
+    setFullName(user?.full_name || '');
+    setPhone(user?.phone || '');
+  }, [user?.full_name, user?.phone]);
 
-  const checkLiveVerification = useCallback(async (): Promise<boolean> => {
-    try {
-      const liveProfile = await refreshProfile();
-      if (liveProfile?.email_verified_at) {
-        setVerifiedSuccess(true);
-        return true;
-      }
-    } catch {
-      // Fallback to public verification-status check
-    }
-
-    if (!user?.email && !user?.id) return false;
-
-    try {
-      const qs = new URLSearchParams();
-      if (user?.email) qs.set('email', user.email);
-      if (user?.id) qs.set('userId', user.id);
-
-      const statusRes = await mobileApiFetch<{
-        verified: boolean;
-        email_verified_at: string | null;
-        user?: Partial<PublicUserProfile>;
-      }>(`/auth/verification-status?${qs.toString()}`, {
-        method: 'GET',
-        skipAuth: true,
-      });
-
-      if (statusRes.verified) {
-        await syncUserProfile({
-          email_verified_at: (statusRes.email_verified_at ||
-            new Date().toISOString()) as unknown as Date,
-        });
-        setVerifiedSuccess(true);
-        return true;
-      }
-    } catch {
-      // Ignore transient network errors while polling
-    }
-
-    return false;
-  }, [refreshProfile, syncUserProfile, user?.email, user?.id]);
-
-  // 1. Handle incoming ?verify=<token> deep link automatically
+  // Handle email verification deep link automatically if present
   useEffect(() => {
     if (!initialVerifyToken || !initialVerifyToken.trim()) return;
-
     const token = initialVerifyToken.trim();
     onClearInitialVerifyToken?.();
-    setVerifyingLink(true);
-    setErrorMsg(null);
-    setNotice(null);
-
-    mobileApiFetch<{
-      status: string;
-      user?: Partial<PublicUserProfile> | null;
-    }>('/auth/verify-email', {
-      method: 'POST',
-      skipAuth: true,
-      body: JSON.stringify({ token }),
-    })
-      .then(async (res) => {
-        if (res.user) {
-          await syncUserProfile(res.user);
-        } else {
-          await refreshProfile();
-        }
-        setVerifiedSuccess(true);
-        setNotice('Your email address has been confirmed and verified.');
-      })
-      .catch(async (err) => {
-        const alreadyOk = await checkLiveVerification();
-        if (!alreadyOk) {
-          setErrorMsg(
-            err instanceof Error
-              ? err.message
-              : 'This confirmation link has expired. Tap below to send a new email.'
-          );
-        }
-      })
-      .finally(() => {
-        setVerifyingLink(false);
-      });
-  }, [
-    initialVerifyToken,
-    onClearInitialVerifyToken,
-    syncUserProfile,
-    refreshProfile,
-    checkLiveVerification,
-  ]);
-
-  // 2. Real-time cross-device verification polling (every 2s + AppState focus)
-  useEffect(() => {
-    if (verifiedSuccess || Boolean(user?.email_verified_at)) return;
-
-    let stopped = false;
-
-    const tick = async () => {
-      if (stopped) return;
-      const confirmed = await checkLiveVerification();
-      if (confirmed) {
-        stopped = true;
-      }
-    };
-
-    void tick();
-    const intervalId = setInterval(() => {
-      void tick();
-    }, 2000);
-
-    const appStateSub = AppState.addEventListener('change', (nextState) => {
-      if (nextState === 'active') {
-        void tick();
-      }
-    });
-
-    return () => {
-      stopped = true;
-      clearInterval(intervalId);
-      appStateSub.remove();
-    };
-  }, [verifiedSuccess, user?.email_verified_at, checkLiveVerification]);
-
-  // 3. Auto-redirect to workspace 2.5s after email confirmation
-  useEffect(() => {
-    if (!verifiedSuccess || !autoRedirectOnConfirm || !onContinueToWorkspace) {
-      return;
-    }
-    const timer = setTimeout(() => {
-      onContinueToWorkspace();
-    }, 2500);
-    return () => clearTimeout(timer);
-  }, [verifiedSuccess, autoRedirectOnConfirm, onContinueToWorkspace]);
-
-  async function handleResendEmail() {
-    setErrorMsg(null);
-    setNotice(null);
-    setResending(true);
-    try {
-      const res = await mobileApiFetch<{ status: string; message?: string }>(
-        '/auth/resend-verification',
-        { method: 'POST' }
-      );
-      if (res.status === 'already_verified') {
-        await checkLiveVerification();
-      } else {
-        setNotice(
-          res.message || `Confirmation email sent to ${user?.email || 'your inbox'}.`
+    void (async () => {
+      try {
+        await mobileApiFetch('/auth/verify-email', {
+          method: 'POST',
+          body: JSON.stringify({ token }),
+        });
+        await refreshProfile();
+        setSuccessMsg('Your email has been verified.');
+        onContinueToWorkspace?.();
+      } catch (err) {
+        setErrorMsg(
+          err instanceof Error ? err.message : 'Unable to verify email link.'
         );
       }
-    } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Unable to send confirmation email.'
-      );
-    } finally {
-      setResending(false);
-    }
-  }
+    })();
+  }, [initialVerifyToken, onClearInitialVerifyToken, refreshProfile, onContinueToWorkspace]);
 
   async function handleSaveProfile() {
     setErrorMsg(null);
-    setNotice(null);
-
-    if (phone.trim() && !isValidNigerianPhone(phone.trim())) {
-      setErrorMsg(
-        'Enter a valid 11-digit Nigerian phone number (e.g., 0803XXXXXXX, 0812XXXXXXX).'
-      );
-      return;
-    }
-
-    setSavingProfile(true);
+    setSuccessMsg(null);
+    setBusy(true);
     try {
-      const res = await mobileApiFetch<{ user: PublicUserProfile }>('/auth/profile', {
+      const cleanPhone = normalizeNigerianPhone(phone).replace(/\D/g, '').slice(0, 11);
+      const res = await mobileApiFetch<{ user: typeof user }>('/auth/profile', {
         method: 'PATCH',
         body: JSON.stringify({
           full_name: fullName.trim(),
-          phone: phone.trim(),
+          phone: cleanPhone || undefined,
         }),
       });
-      await syncUserProfile(res.user);
-      setNotice('Account profile updated successfully.');
+      if (res.user) {
+        await syncUserProfile(res.user);
+      } else {
+        await refreshProfile();
+      }
+      setSuccessMsg('Profile updated.');
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to update profile.'
-      );
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to update profile.');
     } finally {
-      setSavingProfile(false);
+      setBusy(false);
     }
   }
 
   async function handleChangePassword() {
+    if (!currentPassword || newPassword.length < 8) {
+      setErrorMsg('Enter your current password and a new password (at least 8 characters).');
+      return;
+    }
     setErrorMsg(null);
-    setNotice(null);
-
-    if (newPassword.length < 8) {
-      setErrorMsg('New password must be at least 8 characters long.');
-      return;
-    }
-    if (newPassword !== confirmPassword) {
-      setErrorMsg('New passwords do not match. Please verify and retype.');
-      return;
-    }
-
-    setChangingPassword(true);
+    setSuccessMsg(null);
+    setBusy(true);
     try {
       await mobileApiFetch('/auth/change-password', {
         method: 'POST',
@@ -301,385 +120,450 @@ export function AccountSecurityScreen({
       });
       setCurrentPassword('');
       setNewPassword('');
-      setConfirmPassword('');
-      setNotice('Your password has been changed successfully.');
+      setSuccessMsg('Password updated successfully.');
     } catch (err) {
-      setErrorMsg(
-        err instanceof Error ? err.message : 'Failed to change password.'
-      );
+      setErrorMsg(err instanceof Error ? err.message : 'Unable to change password.');
     } finally {
-      setChangingPassword(false);
+      setBusy(false);
     }
   }
 
-  const isConfirmed = verifiedSuccess || Boolean(user?.email_verified_at);
+  const initials = (user?.full_name || 'IC')
+    .split(/\s+/)
+    .slice(0, 2)
+    .map((p) => p[0]?.toUpperCase() || '')
+    .join('');
 
+  // SUBVIEW: MANAGE PROFILE
+  if (view === 'profile') {
+    return (
+      <View style={styles.root}>
+        <View style={styles.topBar}>
+          <Pressable
+            onPress={() => {
+              setErrorMsg(null);
+              setSuccessMsg(null);
+              setView('menu');
+            }}
+            style={styles.backCircle}
+          >
+            <Text style={styles.backChevron}>‹</Text>
+          </Pressable>
+          <IcxLogoMobile variant="light" size="sm" />
+        </View>
+
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
+          <Text style={styles.serifHeading}>Manage profile</Text>
+          <Text style={styles.subtitle}>Name, photo and contact details.</Text>
+
+          {errorMsg ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
+          ) : null}
+          {successMsg ? (
+            <View style={styles.successBox}>
+              <Text style={styles.successText}>{successMsg}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Full name</Text>
+            <TextInput
+              value={fullName}
+              onChangeText={setFullName}
+              placeholder="Your full name"
+              placeholderTextColor={OBSIDIAN.textMuted}
+              style={styles.input}
+              selectionColor={OBSIDIAN.gold}
+            />
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Phone number</Text>
+            <TextInput
+              value={phone}
+              onChangeText={setPhone}
+              placeholder="0803 000 0000"
+              placeholderTextColor={OBSIDIAN.textMuted}
+              keyboardType="phone-pad"
+              maxLength={11}
+              style={styles.input}
+              selectionColor={OBSIDIAN.gold}
+            />
+          </View>
+
+          <Pressable
+            disabled={busy}
+            onPress={() => void handleSaveProfile()}
+            style={({ pressed }) => [
+              styles.goldButton,
+              (pressed || busy) && styles.pressed,
+            ]}
+          >
+            <Text style={styles.goldButtonText}>
+              {busy ? 'Saving...' : 'Save changes  →'}
+            </Text>
+          </Pressable>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // SUBVIEW: ACCOUNT SECURITY
+  if (view === 'security') {
+    return (
+      <View style={styles.root}>
+        <View style={styles.topBar}>
+          <Pressable
+            onPress={() => {
+              setErrorMsg(null);
+              setSuccessMsg(null);
+              setView('menu');
+            }}
+            style={styles.backCircle}
+          >
+            <Text style={styles.backChevron}>‹</Text>
+          </Pressable>
+          <IcxLogoMobile variant="light" size="sm" />
+        </View>
+
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <Text style={styles.eyebrow}>ACCOUNT SECURITY</Text>
+          <Text style={styles.serifHeading}>Security</Text>
+          <Text style={styles.subtitle}>Password and sign-in methods.</Text>
+
+          {errorMsg ? (
+            <View style={styles.errorBox}>
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
+          ) : null}
+          {successMsg ? (
+            <View style={styles.successBox}>
+              <Text style={styles.successText}>{successMsg}</Text>
+            </View>
+          ) : null}
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>Current password</Text>
+            <TextInput
+              value={currentPassword}
+              onChangeText={setCurrentPassword}
+              placeholder="Enter current password"
+              placeholderTextColor={OBSIDIAN.textMuted}
+              secureTextEntry={!showPasswords}
+              style={styles.input}
+              selectionColor={OBSIDIAN.gold}
+            />
+          </View>
+
+          <View style={styles.fieldGroup}>
+            <Text style={styles.fieldLabel}>New password</Text>
+            <TextInput
+              value={newPassword}
+              onChangeText={setNewPassword}
+              placeholder="At least 8 characters"
+              placeholderTextColor={OBSIDIAN.textMuted}
+              secureTextEntry={!showPasswords}
+              style={styles.input}
+              selectionColor={OBSIDIAN.gold}
+            />
+          </View>
+
+          <Pressable
+            onPress={() => setShowPasswords((v) => !v)}
+            style={styles.toggleRow}
+          >
+            <Text style={styles.toggleText}>
+              {showPasswords ? 'Hide passwords' : 'Show passwords'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            disabled={busy}
+            onPress={() => void handleChangePassword()}
+            style={({ pressed }) => [
+              styles.goldButton,
+              (pressed || busy) && styles.pressed,
+            ]}
+          >
+            <Text style={styles.goldButtonText}>
+              {busy ? 'Updating...' : 'Update password  →'}
+            </Text>
+          </Pressable>
+
+          <Pressable
+            onPress={() => void signOut()}
+            style={({ pressed }) => [
+              styles.signOutButton,
+              pressed && styles.pressed,
+            ]}
+          >
+            <Text style={styles.signOutText}>Sign out</Text>
+          </Pressable>
+        </ScrollView>
+      </View>
+    );
+  }
+
+  // MAIN ACCOUNT DASHBOARD SCREEN (Matches Figma node-id=2-314 strictly)
   return (
-    <ScrollView contentContainerStyle={styles.container}>
-      <SectionHeader
-        eyebrow="ACCOUNT SETTINGS"
-        title="Account Profile & Settings"
-        subtitle="Manage your personal information, email verification, and password."
-      />
+    <ScrollView
+      style={styles.root}
+      contentContainerStyle={styles.scrollContent}
+      showsVerticalScrollIndicator={false}
+    >
+      <Text style={styles.eyebrow}>YOUR ACCOUNT</Text>
+      <Text style={styles.serifHeading}>{user?.full_name || 'Studio Member'}</Text>
+      <Text style={styles.subtitle}>{user?.email || ''}</Text>
 
-      <ErrorBanner message={errorMsg} onDismiss={() => setErrorMsg(null)} />
-      <SuccessBanner message={notice} onDismiss={() => setNotice(null)} />
-
-      {/* Email Verification Banner / Card when unverified or just confirmed */}
-      {(!isConfirmed || verifyingLink || autoRedirectOnConfirm) ? (
-        <StudioCard style={styles.confirmCard}>
-          {verifyingLink ? (
-            <View style={styles.centerBlock}>
-              <ActivityIndicator size="large" color="#09090B" />
-              <Text style={styles.heroTitle}>Confirming your email...</Text>
-              <Text style={styles.heroBody}>
-                Please wait a moment while we verify your account.
-              </Text>
-            </View>
-          ) : isConfirmed ? (
-            <View style={styles.centerBlock}>
-              <View style={styles.successCircle}>
-                <Text style={styles.successCheck}>✓</Text>
-              </View>
-              <Text style={styles.heroTitle}>Email confirmed</Text>
-              <Text style={styles.heroBody}>
-                {user?.email
-                  ? `Your email address ${user.email} is confirmed and your account is ready.`
-                  : 'Your email address has been confirmed and your account is ready.'}
-              </Text>
-              {onContinueToWorkspace ? (
-                <View style={{ width: '100%', marginTop: 8 }}>
-                  <StudioButton
-                    label="Continue to Workspace →"
-                    onPress={onContinueToWorkspace}
-                  />
-                </View>
-              ) : null}
-            </View>
-          ) : (
-            <View style={styles.centerBlock}>
-              <View style={styles.mailCircle}>
-                <Text style={styles.mailIcon}>✉</Text>
-              </View>
-              <Text style={styles.heroTitle}>Check your email</Text>
-              <Text style={styles.heroBody}>
-                We sent a confirmation link to{' '}
-                <Text style={styles.boldEmail}>{user?.email}</Text>. Click the
-                link in that email to confirm your account.
-              </Text>
-
-              <View style={styles.waitingBox}>
-                <ActivityIndicator size="small" color="#71717A" />
-                <Text style={styles.waitingText}>
-                  Waiting for confirmation — this screen updates automatically as
-                  soon as you click the link on any device.
-                </Text>
-              </View>
-
-              <View style={{ width: '100%', gap: 10, marginTop: 4 }}>
-                <StudioButton
-                  label={resending ? 'Sending email...' : 'Resend confirmation email'}
-                  loading={resending}
-                  onPress={() => void handleResendEmail()}
-                />
-                {onContinueToWorkspace ? (
-                  <StudioButton
-                    label="Go to Workspace"
-                    variant="outline"
-                    onPress={onContinueToWorkspace}
-                  />
-                ) : null}
-              </View>
-            </View>
-          )}
-        </StudioCard>
-      ) : null}
-
-      {/* SECTION 1: Personal Profile (Mirrors Web /account/security) */}
-      <StudioCard style={{ marginBottom: 16 }}>
-        <View style={styles.sectionHeaderRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.sectionTitle}>Profile Information</Text>
-            <Text style={styles.sectionSub}>
-              Your public identity and contact details.
-            </Text>
+      <View style={styles.cardsStack}>
+        <Pressable
+          onPress={() => setView('profile')}
+          style={({ pressed }) => [styles.menuCard, pressed && styles.pressed]}
+        >
+          <View style={styles.avatarBox}>
+            <Text style={styles.avatarText}>{initials}</Text>
           </View>
-          <StudioBadge label={user?.role || 'customer'} tone="dark" />
-        </View>
-
-        <StudioInput
-          label="Full Name"
-          value={fullName}
-          onChangeText={setFullName}
-          placeholder="Your full name"
-        />
-
-        <StudioInput
-          label="Phone Number"
-          value={phone}
-          onChangeText={(txt) => setPhone(sanitizePhoneDigits(txt))}
-          keyboardType="number-pad"
-          maxLength={11}
-          placeholder="08031234567"
-          hint={
-            !user?.phone
-              ? 'Add your 11-digit Nigerian phone number for bookings & gear rentals.'
-              : undefined
-          }
-        />
-
-        <View style={styles.readOnlyBox}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.readOnlyLabel}>ACCOUNT EMAIL ADDRESS</Text>
-            <Text style={styles.readOnlyValue}>{user?.email}</Text>
+          <View style={styles.menuMeta}>
+            <Text style={styles.menuTitle}>Manage profile</Text>
+            <Text style={styles.menuSub}>Name, photo and contact details</Text>
           </View>
-          {isConfirmed ? (
-            <StudioBadge label="Verified" tone="success" />
-          ) : (
-            <Pressable onPress={() => void handleResendEmail()}>
-              <StudioBadge label="Unverified (Resend)" tone="warning" />
-            </Pressable>
-          )}
-        </View>
+          <Text style={styles.chevronGold}>›</Text>
+        </Pressable>
 
-        <StudioButton
-          label={savingProfile ? 'Saving...' : 'Save Profile Changes'}
-          loading={savingProfile}
-          onPress={() => void handleSaveProfile()}
-        />
-      </StudioCard>
+        <Pressable
+          onPress={() => setView('security')}
+          style={({ pressed }) => [styles.menuCard, pressed && styles.pressed]}
+        >
+          <View style={styles.menuMeta}>
+            <Text style={styles.menuTitle}>Account security</Text>
+            <Text style={styles.menuSub}>Password and sign-in methods</Text>
+          </View>
+          <Text style={styles.chevronGold}>›</Text>
+        </Pressable>
 
-      {/* SECTION 2: Change Password */}
-      <StudioCard style={{ marginBottom: 16 }}>
-        <Text style={styles.sectionTitle}>Change Password</Text>
-        <Text style={[styles.sectionSub, { marginBottom: 12 }]}>
-          Ensure your account uses a strong, confidential password.
-        </Text>
+        <Pressable
+          onPress={() => onOpenOrders?.()}
+          style={({ pressed }) => [styles.menuCard, pressed && styles.pressed]}
+        >
+          <View style={styles.menuMeta}>
+            <Text style={styles.menuTitle}>Transactions &amp; receipts</Text>
+            <Text style={styles.menuSub}>Payment history</Text>
+          </View>
+          <Text style={styles.chevronGold}>›</Text>
+        </Pressable>
 
-        <StudioInput
-          label="Current Password"
-          value={currentPassword}
-          onChangeText={setCurrentPassword}
-          secureTextEntry
-          placeholder="••••••••••••"
-        />
-        <StudioInput
-          label="New Password"
-          value={newPassword}
-          onChangeText={setNewPassword}
-          secureTextEntry
-          placeholder="Min 8 characters"
-        />
-        <StudioInput
-          label="Confirm New Password"
-          value={confirmPassword}
-          onChangeText={setConfirmPassword}
-          secureTextEntry
-          placeholder="Retype new password"
-        />
+        <Pressable
+          onPress={() => onOpenPhotographers?.()}
+          style={({ pressed }) => [styles.menuCard, pressed && styles.pressed]}
+        >
+          <View style={styles.menuMeta}>
+            <Text style={styles.menuTitle}>Saved photographers</Text>
+            <Text style={styles.menuSub}>Your creative shortlist</Text>
+          </View>
+          <Text style={styles.chevronGold}>›</Text>
+        </Pressable>
 
-        <StudioButton
-          label={changingPassword ? 'Updating Password...' : 'Update Password'}
-          variant="outline"
-          loading={changingPassword}
-          onPress={() => void handleChangePassword()}
-        />
-      </StudioCard>
-
-      {/* SECTION 3: Support, Legal & Data Privacy */}
-      <StudioCard style={{ marginBottom: 16 }}>
-        <Text style={styles.sectionTitle}>Support, Legal &amp; Data Privacy</Text>
-        <Text style={[styles.sectionSub, { marginBottom: 12 }]}>
-          Review ICX Studios policies or contact our support desk to request permanent account deletion.
-        </Text>
-
-        <View style={styles.linksList}>
-          <Pressable
-            onPress={() => void Linking.openURL(`${STUDIO_ENV.webBaseUrl}/support`)}
-            style={styles.linkRow}
-          >
-            <Text style={styles.linkRowText}>Support &amp; Help Desk (icxora.com/support)</Text>
-            <Text style={styles.linkRowArrow}>→</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void Linking.openURL(`${STUDIO_ENV.webBaseUrl}/privacy`)}
-            style={styles.linkRow}
-          >
-            <Text style={styles.linkRowText}>Privacy Policy (icxora.com/privacy)</Text>
-            <Text style={styles.linkRowArrow}>→</Text>
-          </Pressable>
-          <Pressable
-            onPress={() => void Linking.openURL(`${STUDIO_ENV.webBaseUrl}/terms`)}
-            style={styles.linkRow}
-          >
-            <Text style={styles.linkRowText}>Terms of Service (icxora.com/terms)</Text>
-            <Text style={styles.linkRowArrow}>→</Text>
-          </Pressable>
-          <Pressable
-            onPress={() =>
-              void Linking.openURL(
-                `mailto:support@icxora.com?subject=${encodeURIComponent(
-                  'Account Deletion Request'
-                )}&body=${encodeURIComponent(
-                  `Please permanently delete my ICX Studios account (${user?.email || ''}).`
-                )}`
-              )
-            }
-            style={styles.linkRow}
-          >
-            <Text style={[styles.linkRowText, { color: '#DC2626' }]}>
-              Request Permanent Account Deletion
-            </Text>
-            <Text style={[styles.linkRowArrow, { color: '#DC2626' }]}>→</Text>
-          </Pressable>
-        </View>
-      </StudioCard>
-
-      <StudioButton
-        label="Sign Out"
-        variant="danger"
-        onPress={() => void signOut()}
-      />
+        <Pressable
+          onPress={() => onOpenRentals?.()}
+          style={({ pressed }) => [styles.menuCard, pressed && styles.pressed]}
+        >
+          <View style={styles.menuMeta}>
+            <Text style={styles.menuTitle}>Favourite equipment</Text>
+            <Text style={styles.menuSub}>Your saved gear</Text>
+          </View>
+          <Text style={styles.chevronGold}>›</Text>
+        </Pressable>
+      </View>
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: {
-    padding: 18,
-    paddingBottom: 110,
-  },
-  confirmCard: {
-    backgroundColor: '#FFFFFF',
-    borderRadius: 20,
-    padding: 20,
-    marginBottom: 16,
-  },
-  centerBlock: {
-    alignItems: 'center',
-    gap: 10,
-  },
-  successCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#D1FAE5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  successCheck: {
-    fontSize: 26,
-    fontWeight: '900',
-    color: '#047857',
-  },
-  mailCircle: {
-    width: 56,
-    height: 56,
-    borderRadius: 28,
-    backgroundColor: '#F4F4F5',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  mailIcon: {
-    fontSize: 24,
-    color: '#09090B',
-  },
-  heroTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: '#09090B',
-    textAlign: 'center',
-  },
-  heroBody: {
-    fontSize: 13,
-    color: '#52525B',
-    textAlign: 'center',
-    lineHeight: 19,
-  },
-  boldEmail: {
-    fontWeight: '800',
-    color: '#09090B',
-  },
-  waitingBox: {
-    width: '100%',
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10,
-    backgroundColor: '#FAFAFA',
-    borderWidth: 1,
-    borderColor: '#E4E4E7',
-    borderRadius: 14,
-    padding: 12,
-    marginVertical: 4,
-  },
-  waitingText: {
+  root: {
     flex: 1,
-    fontSize: 11.5,
-    color: '#52525B',
-    lineHeight: 17,
+    backgroundColor: OBSIDIAN.bg,
   },
-  sectionHeaderRow: {
+  topBar: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    gap: 8,
-    marginBottom: 12,
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 10,
   },
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: '900',
-    color: '#09090B',
-  },
-  sectionSub: {
-    fontSize: 12,
-    color: '#71717A',
-    marginTop: 2,
-  },
-  readOnlyBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    backgroundColor: '#F4F4F5',
+  backCircle: {
+    width: 38,
+    height: 38,
+    borderRadius: 19,
+    backgroundColor: OBSIDIAN.surfaceElevated,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
-    borderRadius: 12,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    marginBottom: 14,
-    gap: 8,
+    borderColor: OBSIDIAN.border,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
-  readOnlyLabel: {
-    fontSize: 9.5,
-    fontWeight: '800',
-    color: '#71717A',
-    letterSpacing: 0.7,
+  backChevron: {
+    color: OBSIDIAN.gold,
+    fontSize: 22,
+    lineHeight: 24,
+    marginTop: -2,
   },
-  readOnlyValue: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: '#18181B',
-    marginTop: 2,
+  scrollContent: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    paddingBottom: 40,
   },
-  linksList: {
-    borderTopWidth: 1,
-    borderTopColor: '#F4F4F5',
+  eyebrow: {
+    color: OBSIDIAN.gold,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.5,
   },
-  linkRow: {
+  serifHeading: {
+    fontFamily: SERIF_FONT,
+    color: OBSIDIAN.textPrimary,
+    fontSize: 36,
+    lineHeight: 42,
+    fontWeight: '400',
+    marginTop: 6,
+  },
+  subtitle: {
+    color: OBSIDIAN.textSecondary,
+    fontSize: 14,
+    lineHeight: 20,
+    marginTop: 4,
+  },
+  cardsStack: {
+    marginTop: 22,
+    gap: 12,
+  },
+  menuCard: {
     flexDirection: 'row',
     alignItems: 'center',
-    justifyContent: 'space-between',
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F4F4F5',
+    gap: 14,
+    backgroundColor: OBSIDIAN.surface,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
+    borderRadius: 16,
+    paddingHorizontal: 16,
+    paddingVertical: 16,
   },
-  linkRowText: {
-    fontSize: 12.5,
+  avatarBox: {
+    width: 44,
+    height: 44,
+    borderRadius: 10,
+    backgroundColor: OBSIDIAN.goldBgTint,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.goldBorderTint,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  avatarText: {
+    color: OBSIDIAN.gold,
+    fontSize: 15,
     fontWeight: '700',
-    color: '#18181B',
   },
-  linkRowArrow: {
+  menuMeta: {
+    flex: 1,
+    gap: 3,
+  },
+  menuTitle: {
+    color: OBSIDIAN.textPrimary,
+    fontSize: 15,
+    fontWeight: '600',
+  },
+  menuSub: {
+    color: OBSIDIAN.textSecondary,
+    fontSize: 13,
+  },
+  chevronGold: {
+    color: OBSIDIAN.gold,
+    fontSize: 22,
+    lineHeight: 22,
+  },
+  fieldGroup: {
+    marginTop: 14,
+    gap: 7,
+  },
+  fieldLabel: {
+    color: OBSIDIAN.textPrimary,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  input: {
+    height: 50,
+    borderRadius: 12,
+    backgroundColor: OBSIDIAN.surface,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
+    paddingHorizontal: 14,
+    color: OBSIDIAN.textPrimary,
+    fontSize: 15,
+  },
+  toggleRow: {
+    marginTop: 10,
+    alignSelf: 'flex-start',
+  },
+  toggleText: {
+    color: OBSIDIAN.gold,
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  goldButton: {
+    marginTop: 20,
+    height: 52,
+    borderRadius: 12,
+    backgroundColor: OBSIDIAN.gold,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  goldButtonText: {
+    color: OBSIDIAN.bg,
+    fontSize: 15,
+    fontWeight: '700',
+  },
+  signOutButton: {
+    marginTop: 12,
+    height: 48,
+    borderRadius: 12,
+    backgroundColor: OBSIDIAN.badgeDangerBg,
+    borderWidth: 1,
+    borderColor: '#4A2B27',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  signOutText: {
+    color: OBSIDIAN.badgeDangerText,
     fontSize: 14,
-    fontWeight: '800',
-    color: '#71717A',
+    fontWeight: '600',
+  },
+  errorBox: {
+    marginTop: 14,
+    backgroundColor: OBSIDIAN.badgeDangerBg,
+    borderWidth: 1,
+    borderColor: '#4A2B27',
+    borderRadius: 12,
+    padding: 12,
+  },
+  errorText: {
+    color: OBSIDIAN.badgeDangerText,
+    fontSize: 13,
+  },
+  successBox: {
+    marginTop: 14,
+    backgroundColor: OBSIDIAN.badgeSuccessBg,
+    borderWidth: 1,
+    borderColor: '#304230',
+    borderRadius: 12,
+    padding: 12,
+  },
+  successText: {
+    color: OBSIDIAN.badgeSuccessText,
+    fontSize: 13,
+  },
+  pressed: {
+    opacity: 0.84,
   },
 });

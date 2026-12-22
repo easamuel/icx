@@ -25,7 +25,7 @@ interface TabNavIconProps {
  * Active state uses official warm sand (#E6D8C3) on obsidian (#09090B) pill.
  */
 export function TabNavIcon({ name, active = false, size = 21 }: TabNavIconProps) {
-  const color = active ? '#E6D8C3' : '#71717A';
+  const color = active ? '#DFC28D' : '#8F887F';
   const strokeWidth = active ? 2.15 : 1.85;
 
   switch (name) {

@@ -6,34 +6,49 @@ export type StudioDeepLinkTarget =
   | { kind: 'booking'; bookingId: string };
 
 /**
- * Parses incoming Universal Links (https://icxora.com/...) and custom scheme links
- * (icxstudios://...) dispatched by ICX Studios emails, OAuth callbacks, and Paystack redirects:
- * - https://icxora.com/auth/verify-email?token=<token>
- * - https://icxora.com/account/security?verify=<token>
- * - https://icxora.com/auth/reset-password?token=<token>
- * - https://icxora.com/auth/google-callback?code=<code>
- * - https://icxora.com/editing/<orderId>
- * - https://icxora.com/bookings/<bookingId>
+ * Normalizes Universal Links (https://icxora.com/...), standalone custom scheme
+ * links (icxstudios://...), and Expo Go dev links (exp://host:port/--/...)
+ * into a standard https://icxora.com/... URL that Hermes URL() parses reliably.
  */
-export function parseStudioDeepLink(rawUrl: string | null | undefined): StudioDeepLinkTarget | null {
+function normalizeIncomingUrl(rawUrl: string): string {
+  const trimmed = rawUrl.trim();
+  if (trimmed.startsWith('icxstudios://')) {
+    return trimmed.replace(/^icxstudios:\/\//i, 'https://icxora.com/');
+  }
+  if (/^exps?:\/\//i.test(trimmed)) {
+    // Strip exp(s)://host(:port)(/--)?/ prefix so pathname starts cleanly at /...
+    const withoutScheme = trimmed.replace(/^exps?:\/\/[^/?#]+/i, '');
+    const cleanedPath = withoutScheme.replace(/^\/--(?=\/|\?|$)/, '');
+    return `https://icxora.com${cleanedPath.startsWith('/') ? cleanedPath : `/${cleanedPath}`}`;
+  }
+  return trimmed;
+}
+
+/**
+ * Parses incoming Universal Links (https://icxora.com/...), custom scheme links
+ * (icxstudios://...), and Expo Go links (exp://.../--/...) dispatched by
+ * ICXORA emails, Google OAuth callbacks, and payment redirects.
+ */
+export function parseStudioDeepLink(
+  rawUrl: string | null | undefined
+): StudioDeepLinkTarget | null {
   if (!rawUrl || typeof rawUrl !== 'string') return null;
 
   try {
-    const normalized = rawUrl.startsWith('icxstudios://')
-      ? rawUrl.replace(/^icxstudios:\/\//, 'https://icxora.com/')
-      : rawUrl;
+    const normalized = normalizeIncomingUrl(rawUrl);
     const parsed = new URL(normalized);
     const pathname = parsed.pathname.replace(/\/+$/, '');
 
     const verifyToken =
       parsed.searchParams.get('verify') ||
-      (pathname.includes('/verify-email') ? parsed.searchParams.get('token') : null);
+      (pathname.includes('/verify') ? parsed.searchParams.get('token') : null);
     if (verifyToken && verifyToken.trim().length > 0) {
       return { kind: 'verify_email', token: verifyToken.trim() };
     }
 
-    const googleCode =
-      pathname.includes('/auth/google-callback') ? parsed.searchParams.get('code') : null;
+    const googleCode = pathname.includes('google-callback')
+      ? parsed.searchParams.get('code')
+      : null;
     if (googleCode && googleCode.trim().length > 0) {
       return { kind: 'google_oauth', code: googleCode.trim() };
     }
@@ -59,6 +74,15 @@ export function parseStudioDeepLink(rawUrl: string | null | undefined): StudioDe
 
     return null;
   } catch {
+    // Regex fallback in case URL parser rejects a non-standard dev scheme
+    const googleMatch = rawUrl.match(/google-callback[^?]*\?[^#]*\bcode=([^&#]+)/i);
+    if (googleMatch?.[1]) {
+      return { kind: 'google_oauth', code: decodeURIComponent(googleMatch[1]) };
+    }
+    const verifyMatch = rawUrl.match(/verify[^?]*\?[^#]*\b(?:token|verify)=([^&#]+)/i);
+    if (verifyMatch?.[1]) {
+      return { kind: 'verify_email', token: decodeURIComponent(verifyMatch[1]) };
+    }
     return null;
   }
 }

@@ -51,7 +51,7 @@ export const STUDIO_ENV = {
       ''
     ),
   whatsappNumber:
-    process.env.EXPO_PUBLIC_WHATSAPP_NUMBER || extra.whatsappNumber || '2348010000001',
+    process.env.EXPO_PUBLIC_WHATSAPP_NUMBER || extra.whatsappNumber || '2348029583751',
 };
 
 export function getApiBaseUrl(): string {

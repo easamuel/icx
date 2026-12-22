@@ -1082,7 +1082,7 @@ const styles = StyleSheet.create({
   },
   heroHeader: {
     borderBottomWidth: 1,
-    borderBottomColor: '#E4E4E7',
+    borderBottomColor: '#24201C',
     paddingBottom: 16,
     marginBottom: 14,
   },
@@ -1103,12 +1103,12 @@ const styles = StyleSheet.create({
   heroHeading: {
     fontSize: 26,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
     letterSpacing: -0.5,
   },
   heroSub: {
     fontSize: 13,
-    color: '#52525B',
+    color: '#9E978E',
     lineHeight: 19,
     marginTop: 6,
   },
@@ -1120,8 +1120,8 @@ const styles = StyleSheet.create({
   },
   locPill: {
     borderWidth: 1,
-    borderColor: '#D4D4D8',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#2D2823',
+    backgroundColor: '#110F0D',
     borderRadius: 999,
     paddingHorizontal: 12,
     paddingVertical: 6,
@@ -1133,7 +1133,7 @@ const styles = StyleSheet.create({
   locPillText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#52525B',
+    color: '#9E978E',
   },
   locPillTextActive: {
     color: '#FFFFFF',
@@ -1169,16 +1169,16 @@ const styles = StyleSheet.create({
   stepHeading: {
     fontSize: 16,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
   },
   stepSub: {
     fontSize: 11.5,
-    color: '#71717A',
+    color: '#9E978E',
   },
   photogCard: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#110F0D',
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: '#2D2823',
     borderRadius: 22,
     overflow: 'hidden',
     marginBottom: 14,
@@ -1204,7 +1204,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#18181B',
   },
   coverPlaceholderText: {
-    color: '#71717A',
+    color: '#9E978E',
     fontSize: 12,
     fontWeight: '900',
     letterSpacing: 1.5,
@@ -1233,7 +1233,7 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   ratingOverlayText: {
-    color: '#09090B',
+    color: '#F5F2EC',
     fontSize: 10.5,
     fontWeight: '900',
   },
@@ -1243,7 +1243,7 @@ const styles = StyleSheet.create({
   photogName: {
     fontSize: 16,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
     flex: 1,
   },
   photogFooter: {
@@ -1258,7 +1258,7 @@ const styles = StyleSheet.create({
   expText: {
     fontSize: 11.5,
     fontWeight: '700',
-    color: '#27272A',
+    color: '#E5DFD6',
   },
   openSlotsBadge: {
     flexDirection: 'row',
@@ -1283,9 +1283,9 @@ const styles = StyleSheet.create({
     color: '#047857',
   },
   notAvailBadge: {
-    backgroundColor: '#F4F4F5',
+    backgroundColor: '#1B1815',
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: '#2D2823',
     borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 3,
@@ -1293,7 +1293,7 @@ const styles = StyleSheet.create({
   notAvailText: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#71717A',
+    color: '#9E978E',
   },
   bookingWithLabel: {
     fontSize: 10,
@@ -1304,13 +1304,13 @@ const styles = StyleSheet.create({
   changeLink: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#09090B',
+    color: '#F5F2EC',
     textDecorationLine: 'underline',
   },
   emptyAvailBox: {
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#1B1815',
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: '#2D2823',
     borderRadius: 16,
     padding: 16,
     alignItems: 'center',
@@ -1319,13 +1319,13 @@ const styles = StyleSheet.create({
   emptyAvailTitle: {
     fontSize: 14,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
     marginBottom: 4,
   },
   calendarBox: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#110F0D',
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: '#2D2823',
     borderRadius: 16,
     padding: 12,
   },
@@ -1340,20 +1340,20 @@ const styles = StyleSheet.create({
     height: 30,
     borderRadius: 15,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: '#2D2823',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#1B1815',
   },
   monthNavText: {
     fontSize: 16,
     fontWeight: '900',
-    color: '#18181B',
+    color: '#F5F2EC',
   },
   monthTitle: {
     fontSize: 12,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
     textTransform: 'uppercase',
     letterSpacing: 0.8,
   },
@@ -1412,7 +1412,7 @@ const styles = StyleSheet.create({
   fieldLabel: {
     fontSize: 10.5,
     fontWeight: '800',
-    color: '#52525B',
+    color: '#9E978E',
     letterSpacing: 0.6,
     marginBottom: 8,
   },
@@ -1423,8 +1423,8 @@ const styles = StyleSheet.create({
   },
   slotChip: {
     borderWidth: 1,
-    borderColor: '#E4E4E7',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#2D2823',
+    backgroundColor: '#110F0D',
     borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 10,
@@ -1436,7 +1436,7 @@ const styles = StyleSheet.create({
   slotChipText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#18181B',
+    color: '#F5F2EC',
   },
   slotChipTextPicked: {
     color: '#FFFFFF',
@@ -1445,7 +1445,7 @@ const styles = StyleSheet.create({
     marginTop: 16,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: '#E4E4E7',
+    borderTopColor: '#24201C',
   },
   pkgChoiceCard: {
     flexDirection: 'row',
@@ -1453,8 +1453,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     gap: 10,
     borderWidth: 1,
-    borderColor: '#E4E4E7',
-    backgroundColor: '#FFFFFF',
+    borderColor: '#2D2823',
+    backgroundColor: '#110F0D',
     borderRadius: 14,
     padding: 12,
   },
@@ -1465,7 +1465,7 @@ const styles = StyleSheet.create({
   backText: {
     fontSize: 13,
     fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
   },
   rowBetween: {
     flexDirection: 'row',
@@ -1476,34 +1476,34 @@ const styles = StyleSheet.create({
   title: {
     fontSize: 15.5,
     fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
     flex: 1,
   },
   sectionSubTitle: {
     fontSize: 14,
     fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
   },
   meta: {
     fontSize: 12,
-    color: ICX_COLORS.sandMuted,
+    color: '#9E978E',
     marginTop: 3,
     lineHeight: 17,
   },
   choiceTitle: {
     fontSize: 13,
     fontWeight: '800',
-    color: '#09090B',
+    color: '#F5F2EC',
   },
   choicePrice: {
     fontSize: 13,
     fontWeight: '900',
-    color: '#09090B',
+    color: '#F5F2EC',
   },
   bookingRow: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: '#110F0D',
     borderWidth: 1,
-    borderColor: '#E4E4E7',
+    borderColor: '#2D2823',
     borderRadius: 14,
     padding: 14,
     marginBottom: 10,
@@ -1518,12 +1518,12 @@ const styles = StyleSheet.create({
     marginTop: 14,
     paddingTop: 12,
     borderTopWidth: 1,
-    borderTopColor: '#E4E4E7',
+    borderTopColor: '#24201C',
   },
   ratingTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: ICX_COLORS.warmSand,
+    color: '#F5F2EC',
     marginBottom: 8,
   },
   starsRow: {
@@ -1532,16 +1532,16 @@ const styles = StyleSheet.create({
   },
   starBtn: {
     borderWidth: 1,
-    borderColor: '#D4D4D8',
+    borderColor: '#2D2823',
     borderRadius: 8,
     paddingHorizontal: 10,
     paddingVertical: 6,
-    backgroundColor: '#FAFAFA',
+    backgroundColor: '#1B1815',
   },
   starText: {
     fontSize: 12,
     fontWeight: '800',
-    color: '#09090B',
+    color: '#F5F2EC',
   },
   deliverableImg: {
     width: '100%',

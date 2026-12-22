@@ -1,26 +1,17 @@
 import React, { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
-import { ICX_COLORS } from '@icx/ui-core';
 import { IcxLogoMobile } from '../../components/brand/IcxLogoMobile';
 import { TabNavIcon, type TabIconName } from '../../components/common/TabNavIcon';
-import { WhatsAppConcierge } from '../../components/common/WhatsAppConcierge';
 import { useAuth } from '../../state/AuthContext';
+import { OBSIDIAN } from '../../theme/obsidianTheme';
 import { AuthScreen } from '../auth/AuthScreen';
 import { AccountSecurityScreen } from '../shared/AccountSecurityScreen';
 import { CustomerBookingsScreen } from './CustomerBookingsScreen';
 import { CustomerEditingScreen } from './CustomerEditingScreen';
-import { CustomerHomeScreen } from './CustomerHomeScreen';
 import { CustomerOverviewScreen } from './CustomerOverviewScreen';
 import { CustomerRentalsScreen } from './CustomerRentalsScreen';
 
-type CustomerTab =
-  | 'home'
-  | 'editing'
-  | 'bookings'
-  | 'rentals'
-  | 'overview'
-  | 'security'
-  | 'auth';
+type CustomerTab = 'overview' | 'editing' | 'bookings' | 'rentals' | 'security';
 
 interface CustomerRootNavigatorProps {
   deepLinkVerifyToken?: string | null;
@@ -33,57 +24,35 @@ interface CustomerRootNavigatorProps {
   onClearDeepLinkBookingId?: () => void;
 }
 
-/**
- * 1:1 Mirror of apps/web navigation (AppNavbar + HomePage default):
- * Opens directly on the Home screen ('home') without any login gatekeeper or prescreen,
- * allowing guests and signed-in clients to browse Home, Photo Editing, Photographers,
- * and Rent Equipment freely — identical to https://icxora.com.
- */
 export function CustomerRootNavigator({
   deepLinkVerifyToken,
   onClearDeepLinkVerifyToken,
-  deepLinkResetToken,
-  onClearDeepLinkResetToken,
   deepLinkOrderId,
   onClearDeepLinkOrderId,
   deepLinkBookingId,
   onClearDeepLinkBookingId,
 }: CustomerRootNavigatorProps = {}) {
-  const { user, justRegistered, clearJustRegistered, signOut } = useAuth();
-  const [activeTab, setActiveTab] = useState<CustomerTab>('home');
-  const [authInitialMode, setAuthInitialMode] = useState<'login' | 'register'>('login');
+  const { user, justRegistered, clearJustRegistered } = useAuth();
+  const [activeTab, setActiveTab] = useState<CustomerTab>('overview');
   const [focusOrderId, setFocusOrderId] = useState<string | null>(null);
   const [focusBookingId, setFocusBookingId] = useState<string | null>(null);
   const [pendingVerifyToken, setPendingVerifyToken] = useState<string | null>(null);
-  const [pendingResetToken, setPendingResetToken] = useState<string | null>(null);
-  const [autoRedirectConfirm, setAutoRedirectConfirm] = useState(false);
+  const [showVerifyScreen, setShowVerifyScreen] = useState(false);
 
   useEffect(() => {
     if (justRegistered) {
-      setAutoRedirectConfirm(true);
-      setActiveTab('security');
+      setShowVerifyScreen(true);
       clearJustRegistered();
-    } else if (user && activeTab === 'auth') {
-      setActiveTab('overview');
     }
-  }, [justRegistered, clearJustRegistered, user, activeTab]);
+  }, [justRegistered, clearJustRegistered]);
 
   useEffect(() => {
     if (deepLinkVerifyToken) {
       setPendingVerifyToken(deepLinkVerifyToken);
-      setAutoRedirectConfirm(true);
-      setActiveTab('security');
+      setShowVerifyScreen(true);
       onClearDeepLinkVerifyToken?.();
     }
   }, [deepLinkVerifyToken, onClearDeepLinkVerifyToken]);
-
-  useEffect(() => {
-    if (deepLinkResetToken) {
-      setPendingResetToken(deepLinkResetToken);
-      setActiveTab('auth');
-      onClearDeepLinkResetToken?.();
-    }
-  }, [deepLinkResetToken, onClearDeepLinkResetToken]);
 
   useEffect(() => {
     if (deepLinkOrderId) {
@@ -101,109 +70,45 @@ export function CustomerRootNavigator({
     }
   }, [deepLinkBookingId, onClearDeepLinkBookingId]);
 
-  // When on 'auth', AuthScreen renders its own identical AppNavbar header
-  if (activeTab === 'auth' && !user) {
+  // Right after email signup (or when tapping email verification link), show the Figma link verification screen
+  if ((showVerifyScreen || pendingVerifyToken) && user && !user.email_verified_at) {
     return (
-      <View style={styles.root}>
-        <AuthScreen
-          initialMode={authInitialMode}
-          onNavigateHome={() => setActiveTab('home')}
-          initialResetToken={pendingResetToken}
-          onClearInitialResetToken={() => setPendingResetToken(null)}
-        />
-        <View style={styles.tabBar}>
-          {(
-            [
-              { key: 'home', label: 'Home', icon: 'home' as TabIconName },
-              { key: 'editing', label: 'Editing', icon: 'editing' as TabIconName },
-              { key: 'bookings', label: 'Photographers', icon: 'photographers' as TabIconName },
-              { key: 'rentals', label: 'Rentals', icon: 'rentals' as TabIconName },
-              { key: 'auth', label: 'Sign In', icon: 'auth' as TabIconName },
-            ] as const
-          ).map((tab) => {
-            const selected = activeTab === tab.key;
-            return (
-              <Pressable
-                key={tab.key}
-                accessibilityRole="tab"
-                accessibilityLabel={tab.label}
-                onPress={() => {
-                  if (tab.key === 'auth') setAuthInitialMode('login');
-                  setActiveTab(tab.key);
-                }}
-                style={styles.tabBtn}
-              >
-                <View style={[styles.tabPill, selected && styles.tabPillSelected]}>
-                  <TabNavIcon name={tab.icon} active={selected} />
-                </View>
-              </Pressable>
-            );
-          })}
-        </View>
-      </View>
+      <AuthScreen
+        initialMode="verify"
+        initialVerifyEmail={user.email}
+        initialVerifyToken={pendingVerifyToken}
+        onClearInitialVerifyToken={() => setPendingVerifyToken(null)}
+        onNavigateBack={() => setShowVerifyScreen(false)}
+        onVerified={() => {
+          setShowVerifyScreen(false);
+          setActiveTab('overview');
+        }}
+      />
     );
   }
 
   return (
     <View style={styles.root}>
-      {/* Official Studio Header Bar (1:1 with apps/web AppNavbar) */}
+      {/* Clean Figma Header: Pure ICXORA Wordmark on Obsidian */}
       <View style={styles.header}>
-        <Pressable onPress={() => setActiveTab('home')}>
-          <IcxLogoMobile variant="light" />
+        <Pressable onPress={() => setActiveTab('overview')} hitSlop={8}>
+          <IcxLogoMobile variant="light" size="sm" />
         </Pressable>
-
-        {user ? (
-          <View style={styles.headerRight}>
-            <Pressable
-              onPress={() => setActiveTab('security')}
-              style={styles.userPill}
-            >
-              <Text numberOfLines={1} style={styles.userPillText}>
-                {user.full_name}
-              </Text>
-            </Pressable>
-            <Pressable
-              onPress={() => void signOut()}
-              style={styles.signOutPill}
-            >
-              <Text style={styles.signOutPillText}>Sign Out</Text>
-            </Pressable>
-          </View>
-        ) : (
-          <View style={styles.headerRight}>
-            <Pressable
-              onPress={() => {
-                setAuthInitialMode('login');
-                setActiveTab('auth');
-              }}
-              style={styles.signInBtn}
-            >
-              <Text style={styles.signInBtnText}>Sign In</Text>
-            </Pressable>
-            <Pressable
-              onPress={() => {
-                setAuthInitialMode('register');
-                setActiveTab('auth');
-              }}
-              style={styles.createAccountBtn}
-            >
-              <Text style={styles.createAccountBtnText}>Create Account</Text>
-            </Pressable>
-          </View>
-        )}
       </View>
 
       {/* Active Screen Viewport */}
       <View style={styles.viewport}>
-        {activeTab === 'home' ? (
-          <CustomerHomeScreen
-            onNavigateTab={(target) => {
-              if (target === 'overview' && !user) {
-                setActiveTab('auth');
-              } else {
-                setActiveTab(target);
-              }
+        {activeTab === 'overview' ? (
+          <CustomerOverviewScreen
+            onOpenEditingOrder={(orderId) => {
+              if (orderId) setFocusOrderId(orderId);
+              setActiveTab('editing');
             }}
+            onOpenBooking={(bookingId) => {
+              if (bookingId) setFocusBookingId(bookingId);
+              setActiveTab('bookings');
+            }}
+            onOpenRentals={() => setActiveTab('rentals')}
           />
         ) : null}
 
@@ -223,80 +128,44 @@ export function CustomerRootNavigator({
 
         {activeTab === 'rentals' ? <CustomerRentalsScreen /> : null}
 
-        {activeTab === 'overview' ? (
-          user ? (
-            <CustomerOverviewScreen
-              onOpenEditingOrder={(orderId) => {
-                if (orderId) setFocusOrderId(orderId);
-                setActiveTab('editing');
-              }}
-              onOpenBooking={(bookingId) => {
-                if (bookingId) setFocusBookingId(bookingId);
-                setActiveTab('bookings');
-              }}
-              onOpenRentals={() => setActiveTab('rentals')}
-            />
-          ) : (
-            <AuthScreen />
-          )
-        ) : null}
-
         {activeTab === 'security' ? (
-          user ? (
-            <AccountSecurityScreen
-              initialVerifyToken={pendingVerifyToken}
-              onClearInitialVerifyToken={() => setPendingVerifyToken(null)}
-              autoRedirectOnConfirm={autoRedirectConfirm}
-              onContinueToWorkspace={() => {
-                setAutoRedirectConfirm(false);
-                setActiveTab('overview');
-              }}
-            />
-          ) : (
-            <AuthScreen />
-          )
+          <AccountSecurityScreen
+            initialVerifyToken={pendingVerifyToken}
+            onClearInitialVerifyToken={() => setPendingVerifyToken(null)}
+            onContinueToWorkspace={() => setActiveTab('overview')}
+            onOpenOrders={() => setActiveTab('overview')}
+            onOpenPhotographers={() => setActiveTab('bookings')}
+            onOpenRentals={() => setActiveTab('rentals')}
+          />
         ) : null}
       </View>
 
-      <WhatsAppConcierge />
-
-      {/* Bottom Tab Navigation (Sleek Icon-Only Studio Bar) */}
+      {/* Clean Obsidian Bottom Navigation */}
       <View style={styles.tabBar}>
         {(
           [
-            { key: 'home', label: 'Home', icon: 'home' as TabIconName },
-            { key: 'editing', label: 'Photo Editing', icon: 'editing' as TabIconName },
-            { key: 'bookings', label: 'Photographers', icon: 'photographers' as TabIconName },
-            { key: 'rentals', label: 'Rent Equipment', icon: 'rentals' as TabIconName },
-            {
-              key: 'overview',
-              label: user ? 'Dashboard' : 'Sign In',
-              icon: (user ? 'dashboard' : 'auth') as TabIconName,
-            },
+            { key: 'overview', label: 'Orders', icon: 'dashboard' as TabIconName },
+            { key: 'editing', label: 'Retouch', icon: 'editing' as TabIconName },
+            { key: 'bookings', label: 'Book', icon: 'photographers' as TabIconName },
+            { key: 'rentals', label: 'Rent', icon: 'rentals' as TabIconName },
+            { key: 'security', label: 'Account', icon: 'profile' as TabIconName },
           ] as const
         ).map((tab) => {
-          const selected =
-            activeTab === tab.key ||
-            (tab.key === 'overview' && activeTab === 'security');
+          const selected = activeTab === tab.key;
           return (
             <Pressable
               key={tab.key}
               accessibilityRole="tab"
               accessibilityLabel={tab.label}
-              onPress={() => {
-                if (tab.key === 'overview' && !user) {
-                  setActiveTab('auth');
-                } else {
-                  setActiveTab(tab.key);
-                }
-              }}
+              onPress={() => setActiveTab(tab.key)}
               style={styles.tabBtn}
             >
-              <View
-                style={[styles.tabPill, selected && styles.tabPillSelected]}
-              >
-                <TabNavIcon name={tab.icon} active={selected} />
+              <View style={[styles.tabPill, selected && styles.tabPillSelected]}>
+                <TabNavIcon name={tab.icon} active={selected} size={20} />
               </View>
+              <Text style={[styles.tabLabel, selected && styles.tabLabelSelected]}>
+                {tab.label}
+              </Text>
             </Pressable>
           );
         })}
@@ -308,106 +177,53 @@ export function CustomerRootNavigator({
 const styles = StyleSheet.create({
   root: {
     flex: 1,
-    backgroundColor: ICX_COLORS.deepSlate,
+    backgroundColor: OBSIDIAN.bg,
   },
   header: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'space-between',
-    paddingHorizontal: 16,
-    paddingVertical: 11,
-    borderBottomWidth: 1,
-    borderBottomColor: '#27272A',
-    backgroundColor: '#09090B',
-  },
-  headerRight: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  userPill: {
-    borderWidth: 1,
-    borderColor: '#27272A',
-    backgroundColor: '#18181B',
-    paddingHorizontal: 11,
-    paddingVertical: 6,
-    borderRadius: 999,
-    maxWidth: 130,
-  },
-  userPillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#FFFFFF',
-  },
-  signOutPill: {
-    borderWidth: 1,
-    borderColor: '#27272A',
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  signOutPillText: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: '#D4D4D8',
-  },
-  signInBtn: {
-    borderWidth: 1,
-    borderColor: '#3F3F46',
-    backgroundColor: '#18181B',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  signInBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#FFFFFF',
-  },
-  createAccountBtn: {
-    backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: 999,
-  },
-  createAccountBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#09090B',
+    paddingHorizontal: 20,
+    paddingTop: 14,
+    paddingBottom: 10,
+    backgroundColor: OBSIDIAN.bg,
   },
   viewport: {
     flex: 1,
+    backgroundColor: OBSIDIAN.bg,
   },
   tabBar: {
     flexDirection: 'row',
-    backgroundColor: '#FFFFFF',
+    backgroundColor: OBSIDIAN.bg,
     borderTopWidth: 1,
-    borderTopColor: ICX_COLORS.slateBorder,
-    paddingVertical: 8,
+    borderTopColor: OBSIDIAN.borderSoft,
+    paddingTop: 8,
+    paddingBottom: 8,
     paddingHorizontal: 6,
   },
   tabBtn: {
     flex: 1,
     alignItems: 'center',
+    gap: 3,
   },
   tabPill: {
     paddingHorizontal: 14,
-    paddingVertical: 9,
-    borderRadius: 16,
-    overflow: 'hidden',
+    paddingVertical: 6,
+    borderRadius: 12,
     alignItems: 'center',
     justifyContent: 'center',
   },
   tabPillSelected: {
-    backgroundColor: '#09090B',
+    backgroundColor: OBSIDIAN.goldBgTint,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.goldBorderTint,
   },
-  tabText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: '#71717A',
+  tabLabel: {
+    fontSize: 10.5,
+    fontWeight: '600',
+    color: OBSIDIAN.textSecondary,
   },
-  tabTextSelected: {
-    color: '#FFFFFF',
-    fontWeight: '800',
+  tabLabelSelected: {
+    color: OBSIDIAN.gold,
   },
 });

@@ -9,7 +9,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native';
-import { ICX_COLORS } from '@icx/ui-core';
+import { OBSIDIAN, SERIF_FONT } from '../../theme/obsidianTheme';
 
 export function StudioCard({
   children,
@@ -24,7 +24,7 @@ export function StudioCard({
     <View
       style={[
         styles.card,
-        elevated && { backgroundColor: ICX_COLORS.workspaceDark },
+        elevated && { backgroundColor: OBSIDIAN.surfaceElevated },
         style,
       ]}
     >
@@ -71,16 +71,18 @@ export function StudioButton({
       {loading ? (
         <ActivityIndicator
           size="small"
-          color={variant === 'primary' || variant === 'danger' ? '#FFFFFF' : '#09090B'}
+          color={variant === 'primary' ? OBSIDIAN.bg : OBSIDIAN.textPrimary}
         />
       ) : (
         <Text
           style={[
             styles.btnText,
             small && { fontSize: 12 },
+            variant === 'primary' && { color: OBSIDIAN.bg },
             (variant === 'secondary' || variant === 'outline') && {
-              color: ICX_COLORS.warmSand,
+              color: OBSIDIAN.textPrimary,
             },
+            variant === 'danger' && { color: OBSIDIAN.badgeDangerText },
           ]}
         >
           {label}
@@ -102,7 +104,8 @@ export function StudioInput({
     <View style={styles.inputWrap}>
       {label ? <Text style={styles.inputLabel}>{label}</Text> : null}
       <TextInput
-        placeholderTextColor="#A1A1AA"
+        placeholderTextColor={OBSIDIAN.textMuted}
+        selectionColor={OBSIDIAN.gold}
         {...inputProps}
         style={[
           styles.input,
@@ -123,11 +126,11 @@ export function StudioBadge({
   tone?: 'neutral' | 'dark' | 'success' | 'warning' | 'danger';
 }) {
   const palette = {
-    neutral: { bg: '#F4F4F5', border: '#E4E4E7', text: '#27272A' },
-    dark: { bg: '#09090B', border: '#09090B', text: '#FFFFFF' },
-    success: { bg: '#ECFDF5', border: '#A7F3D0', text: '#047857' },
-    warning: { bg: '#FFFBEB', border: '#FDE68A', text: '#B45309' },
-    danger: { bg: '#FEF2F2', border: '#FECACA', text: '#B91C1C' },
+    neutral: { bg: OBSIDIAN.surfaceElevated, border: OBSIDIAN.border, text: OBSIDIAN.textSecondary },
+    dark: { bg: OBSIDIAN.goldBgTint, border: OBSIDIAN.goldBorderTint, text: OBSIDIAN.gold },
+    success: { bg: OBSIDIAN.badgeSuccessBg, border: '#304230', text: OBSIDIAN.badgeSuccessText },
+    warning: { bg: OBSIDIAN.badgeAmberBg, border: OBSIDIAN.goldBorderTint, text: OBSIDIAN.badgeAmberText },
+    danger: { bg: OBSIDIAN.badgeDangerBg, border: '#4A2B27', text: OBSIDIAN.badgeDangerText },
   }[tone];
 
   return (
@@ -262,9 +265,9 @@ export function EmptyStudioState({
 
 const styles = StyleSheet.create({
   card: {
-    backgroundColor: ICX_COLORS.deepSlate,
+    backgroundColor: OBSIDIAN.surface,
     borderWidth: 1,
-    borderColor: ICX_COLORS.slateBorder,
+    borderColor: OBSIDIAN.border,
     borderRadius: 16,
     padding: 16,
   },
@@ -284,24 +287,28 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   btnPrimary: {
-    backgroundColor: ICX_COLORS.warmSand,
+    backgroundColor: OBSIDIAN.gold,
   },
   btnSecondary: {
-    backgroundColor: ICX_COLORS.slateElevated,
+    backgroundColor: OBSIDIAN.surfaceElevated,
+    borderWidth: 1,
+    borderColor: OBSIDIAN.border,
   },
   btnOutline: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: OBSIDIAN.surface,
     borderWidth: 1,
-    borderColor: '#D4D4D8',
+    borderColor: OBSIDIAN.border,
   },
   btnDanger: {
-    backgroundColor: ICX_COLORS.status.error,
+    backgroundColor: OBSIDIAN.badgeDangerBg,
+    borderWidth: 1,
+    borderColor: '#4A2B27',
   },
   btnDisabled: {
     opacity: 0.48,
   },
   btnText: {
-    color: '#FFFFFF',
+    color: OBSIDIAN.bg,
     fontWeight: '700',
     fontSize: 13.5,
     letterSpacing: 0.2,
@@ -310,109 +317,109 @@ const styles = StyleSheet.create({
     marginBottom: 12,
   },
   inputLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: ICX_COLORS.warmSand,
+    fontSize: 12.5,
+    fontWeight: '600',
+    color: OBSIDIAN.textPrimary,
     marginBottom: 6,
   },
   input: {
-    backgroundColor: '#FFFFFF',
+    backgroundColor: OBSIDIAN.surface,
     borderWidth: 1,
-    borderColor: '#D4D4D8',
+    borderColor: OBSIDIAN.border,
     borderRadius: 12,
     paddingHorizontal: 14,
-    paddingVertical: 11,
-    fontSize: 14,
-    color: ICX_COLORS.warmSand,
+    paddingVertical: 12,
+    fontSize: 14.5,
+    color: OBSIDIAN.textPrimary,
   },
   inputHint: {
-    fontSize: 11,
-    color: ICX_COLORS.sandMuted,
+    fontSize: 11.5,
+    color: OBSIDIAN.textSecondary,
     marginTop: 4,
   },
   badge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3.5,
-    borderRadius: 999,
+    paddingHorizontal: 9,
+    paddingVertical: 4,
+    borderRadius: 8,
     borderWidth: 1,
     alignSelf: 'flex-start',
   },
   badgeText: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 0.6,
+    fontSize: 10.5,
+    fontWeight: '700',
+    letterSpacing: 0.5,
   },
   sectionHeader: {
     flexDirection: 'row',
     alignItems: 'flex-start',
     justifyContent: 'space-between',
-    marginBottom: 14,
+    marginBottom: 16,
   },
   eyebrow: {
-    fontSize: 10,
-    fontWeight: '800',
-    letterSpacing: 1.6,
+    fontSize: 11,
+    fontWeight: '600',
+    letterSpacing: 1.5,
     textTransform: 'uppercase',
-    color: ICX_COLORS.sandMuted,
-    marginBottom: 3,
+    color: OBSIDIAN.gold,
+    marginBottom: 5,
   },
   sectionTitle: {
-    fontSize: 20,
-    fontWeight: '800',
-    color: ICX_COLORS.warmSand,
-    letterSpacing: -0.3,
+    fontFamily: SERIF_FONT,
+    fontSize: 30,
+    lineHeight: 35,
+    fontWeight: '400',
+    color: OBSIDIAN.textPrimary,
   },
   sectionSubtitle: {
-    fontSize: 12.5,
-    color: ICX_COLORS.sandMuted,
-    marginTop: 3,
-    lineHeight: 18,
+    fontSize: 13.5,
+    color: OBSIDIAN.textSecondary,
+    marginTop: 5,
+    lineHeight: 20,
   },
   errorBanner: {
-    backgroundColor: '#FEF2F2',
+    backgroundColor: OBSIDIAN.badgeDangerBg,
     borderWidth: 1,
-    borderColor: '#FECACA',
+    borderColor: '#4A2B27',
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
   },
   errorBannerText: {
-    color: '#991B1B',
+    color: OBSIDIAN.badgeDangerText,
     fontSize: 12.5,
     fontWeight: '600',
   },
   successBanner: {
-    backgroundColor: '#ECFDF5',
+    backgroundColor: OBSIDIAN.badgeSuccessBg,
     borderWidth: 1,
-    borderColor: '#A7F3D0',
+    borderColor: '#304230',
     borderRadius: 12,
     padding: 12,
     marginBottom: 12,
   },
   successBannerText: {
-    color: '#065F46',
+    color: OBSIDIAN.badgeSuccessText,
     fontSize: 12.5,
     fontWeight: '600',
   },
   emptyBox: {
     borderWidth: 1,
-    borderStyle: 'dashed',
-    borderColor: '#D4D4D8',
-    backgroundColor: '#FAFAFA',
+    borderColor: OBSIDIAN.border,
+    backgroundColor: OBSIDIAN.surface,
     borderRadius: 16,
-    padding: 24,
+    padding: 22,
     alignItems: 'center',
   },
   emptyTitle: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: ICX_COLORS.warmSand,
+    fontSize: 15,
+    fontWeight: '600',
+    color: OBSIDIAN.textPrimary,
   },
   emptyDesc: {
-    fontSize: 12.5,
-    color: ICX_COLORS.sandMuted,
+    fontSize: 13,
+    color: OBSIDIAN.textSecondary,
     textAlign: 'center',
     marginTop: 5,
-    lineHeight: 18,
+    lineHeight: 19,
   },
 });
