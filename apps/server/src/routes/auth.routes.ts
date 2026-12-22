@@ -1277,8 +1277,17 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
     process.env.GOOGLE_CALLBACK_URL ||
     `${webUrl}/api/v1/auth/google/callback`;
 
+  const redirectOnError = (errCode: string) => {
+    if (statePayload.mobileRedirect) {
+      const sep = statePayload.mobileRedirect.includes('?') ? '&' : '?';
+      res.redirect(`${statePayload.mobileRedirect}${sep}error=${encodeURIComponent(errCode)}`);
+      return;
+    }
+    res.redirect(`${webUrl}/auth/login?error=${encodeURIComponent(errCode)}`);
+  };
+
   if (!clientId || !clientSecret) {
-    res.redirect(`${webUrl}/auth/login?error=google_not_configured`);
+    redirectOnError('google_not_configured');
     return;
   }
 
@@ -1296,13 +1305,13 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
     });
 
     if (!tokenRes.ok) {
-      res.redirect(`${webUrl}/auth/login?error=google_token_exchange_failed`);
+      redirectOnError('google_token_exchange_failed');
       return;
     }
 
     const tokenJson = (await tokenRes.json()) as { access_token?: string };
     if (!tokenJson.access_token) {
-      res.redirect(`${webUrl}/auth/login?error=google_token_missing`);
+      redirectOnError('google_token_missing');
       return;
     }
 
@@ -1311,7 +1320,7 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
     });
 
     if (!userInfoRes.ok) {
-      res.redirect(`${webUrl}/auth/login?error=google_userinfo_failed`);
+      redirectOnError('google_userinfo_failed');
       return;
     }
 
@@ -1322,7 +1331,7 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
     };
 
     if (!profile.email) {
-      res.redirect(`${webUrl}/auth/login?error=google_email_missing`);
+      redirectOnError('google_email_missing');
       return;
     }
 
@@ -1334,12 +1343,12 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
     let user = existingRes.rows[0];
 
     if (user && user.role === 'admin') {
-      res.redirect(`${webUrl}/auth/login?error=admin_oauth_forbidden`);
+      redirectOnError('admin_oauth_forbidden');
       return;
     }
 
     if (user && user.status !== 'active') {
-      res.redirect(`${webUrl}/auth/login?error=account_suspended`);
+      redirectOnError('account_suspended');
       return;
     }
 
@@ -1413,7 +1422,7 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
     res.redirect(`${webUrl}/auth/google-callback?code=${encodeURIComponent(exchangeCode)}`);
   } catch (error) {
     console.error('[ICX-AUTH] Google OAuth callback error:', error);
-    res.redirect(`${webUrl}/auth/login?error=google_oauth_error`);
+    redirectOnError('google_oauth_error');
   }
 });
 
