@@ -1,5 +1,5 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Platform, StyleSheet, View } from 'react-native';
 import * as Linking from 'expo-linking';
 import { StatusBar } from 'expo-status-bar';
 import * as Updates from 'expo-updates';
@@ -138,11 +138,12 @@ function SafeShell() {
     }
   }
 
-  return (
+  const appShell = (
     <View
       style={[
         styles.safeArea,
         { paddingTop: insets.top },
+        Platform.OS === 'web' && styles.webPhoneFrame,
       ]}
     >
       <StatusBar style="light" />
@@ -157,6 +158,12 @@ function SafeShell() {
       <StudioPreloader ready={!bootstrapping} />
     </View>
   );
+
+  if (Platform.OS === 'web') {
+    return <View style={styles.webBackdrop}>{appShell}</View>;
+  }
+
+  return appShell;
 }
 
 export default function App() {
@@ -170,6 +177,21 @@ export default function App() {
 }
 
 const styles = StyleSheet.create({
+  webBackdrop: {
+    flex: 1,
+    backgroundColor: '#000000',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  webPhoneFrame: {
+    width: '100%',
+    maxWidth: 412,
+    maxHeight: 892,
+    borderRadius: 24,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: '#2D2823',
+  },
   safeArea: {
     flex: 1,
     backgroundColor: OBSIDIAN.bg,
