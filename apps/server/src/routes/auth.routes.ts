@@ -1407,15 +1407,46 @@ authRouter.get('/google/callback', async (req: Request, res: Response): Promise<
           two_factor_enabled: user.two_factor_enabled,
         },
         accessToken: tokens.accessToken,
+        refreshToken: tokens.refreshToken,
         redirect: statePayload.redirect || '',
       }),
       'EX',
-      120
+      180
     );
 
     if (statePayload.mobileRedirect) {
       const sep = statePayload.mobileRedirect.includes('?') ? '&' : '?';
-      res.redirect(`${statePayload.mobileRedirect}${sep}code=${encodeURIComponent(exchangeCode)}`);
+      const deepLinkUrl = `${statePayload.mobileRedirect}${sep}code=${encodeURIComponent(exchangeCode)}`;
+      const safeHref = deepLinkUrl.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
+      const safeJs = JSON.stringify(deepLinkUrl);
+      res.setHeader('Content-Type', 'text/html; charset=utf-8');
+      res.setHeader('Cache-Control', 'no-store');
+      res.status(200).send(`<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Returning to ICXORA...</title>
+  <meta http-equiv="refresh" content="0;url=${safeHref}" />
+  <style>
+    body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #110F0D; color: #F5F2EC; font-family: -apple-system, BlinkMacSystemFont, sans-serif; padding: 24px; text-align: center; }
+    .card { max-width: 340px; width: 100%; background: #1B1815; border: 1px solid #2D2823; border-radius: 16px; padding: 28px 20px; }
+    .eyebrow { color: #DFC28D; font-size: 11px; letter-spacing: 1.5px; text-transform: uppercase; font-weight: 600; margin-bottom: 10px; }
+    h1 { font-family: Georgia, serif; font-weight: 400; font-size: 26px; margin: 0 0 8px; }
+    p { color: #9E978E; font-size: 14px; line-height: 1.5; margin: 0 0 22px; }
+    a { display: block; background: #DFC28D; color: #110F0D; text-decoration: none; font-weight: 700; font-size: 15px; padding: 14px 18px; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <div class="eyebrow">ICXORA</div>
+    <h1>Signed in</h1>
+    <p>Returning you to the ICXORA app now.</p>
+    <a href="${safeHref}">Open ICXORA App &rarr;</a>
+  </div>
+  <script>window.location.replace(${safeJs});</script>
+</body>
+</html>`);
       return;
     }
 
