@@ -26,7 +26,7 @@
         "APP_ENV": "preview",
         "EXPO_PUBLIC_API_URL": "https://icxora.com/api/v1",
         "EXPO_PUBLIC_WEB_URL": "https://icxora.com",
-        "EXPO_PUBLIC_WHATSAPP_NUMBER": "2348010000001"
+        "EXPO_PUBLIC_WHATSAPP_NUMBER": "2348029583751"
       }
     },
     "production": {
@@ -40,7 +40,7 @@
         "APP_ENV": "production",
         "EXPO_PUBLIC_API_URL": "https://icxora.com/api/v1",
         "EXPO_PUBLIC_WEB_URL": "https://icxora.com",
-        "EXPO_PUBLIC_WHATSAPP_NUMBER": "2348010000001"
+        "EXPO_PUBLIC_WHATSAPP_NUMBER": "2348029583751"
       }
     }
   },
